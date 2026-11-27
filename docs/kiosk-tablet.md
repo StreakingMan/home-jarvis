@@ -61,7 +61,12 @@
 
 - Toolbars & Appearance：关地址栏、关操作栏；Hide Status Bar / Hide Navigation Bar 打开
 - Device Management → Screen Orientation：Landscape
-- ★ Kiosk Mode：Enable Kiosk Mode，设退出 PIN；Disable Other Apps 按需
+- ★ Kiosk Mode：**不开它平板随时能上滑回桌面**。三步缺一不可：
+  1. 设 Kiosk Mode PIN（退出密码，人在平板上设）并打开 Enable Protected Kiosk Mode
+  2. 系统弹「选择默认桌面」时选 Fully 并点「始终」——Home 键/上滑回到的「桌面」就是 Fully 本身，这一步是真正堵住退出的地方，只能在平板上点
+  3. Disable Status Bar（防下拉通知栏进系统设置）、Disable Other Apps：这两项能经 HA 的 `fully_kiosk.set_config` 远程写
+- 生效后 HA 里「资讯站模式」= on，「自助终端锁」开关可远程锁/解锁；实测远程按「发送到后台」后前台应用仍是 Fully
+- 退出：左上角连点几下输 PIN
 
 **屏幕与电源**
 
