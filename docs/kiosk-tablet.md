@@ -67,6 +67,10 @@
   3. Disable Status Bar（防下拉通知栏进系统设置）、Disable Other Apps：这两项能经 HA 的 `fully_kiosk.set_config` 远程写
 - 生效后 HA 里「资讯站模式」= on，「自助终端锁」开关可远程锁/解锁；实测远程按「发送到后台」后前台应用仍是 Fully
 - 退出：左上角连点几下输 PIN
+- **底部上滑出现系统导航栏**：安卓限制，普通应用只能沉浸式隐藏，上滑仍会临时冒出来。三档：
+  1. Fully 沉浸：`showNavigationBar=false`、`showStatusBar=false`（可经 `set_config` 远程写，写完按「重启浏览器」）——平时不显示，上滑短暂出现；因已设为默认桌面，点了也只回到 Fully
+  2. HyperOS：设置 → 桌面 → 全面屏手势，开「隐藏手势提示线」+「防误触（全屏应用需二次滑动）」——单次上滑不再弹出，**不刷机下的最好效果**，只能在平板上设
+  3. Device Owner 锁定任务模式：彻底禁用，但要删光设备上的小米/Google 账号再用 ADB `dpm set-device-owner`，撤销基本靠恢复出厂。家用不推荐
 
 **屏幕与电源**
 
