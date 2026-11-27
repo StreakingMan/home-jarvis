@@ -88,6 +88,59 @@ def resolve(states):
 
 BAD = "['unknown','unavailable','none','']"
 
+# ---------- iOS 液态玻璃风格 ----------
+# 玻璃 = 半透明底 + backdrop-filter 模糊提饱和 + 细白描边 + 顶部内高光。必须有彩色背景透上来才看得出效果。
+GLASS_CSS = ("background: rgba(255,255,255,0.28); "
+             "-webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%); "
+             "border: 1px solid rgba(255,255,255,0.55); border-radius: 26px; "
+             "box-shadow: inset 0 1px 0 rgba(255,255,255,0.75), inset 0 -1px 0 rgba(255,255,255,0.15), "
+             "0 8px 32px rgba(31,38,135,0.10);")
+# 仪表板背景：几团柔和色斑叠出 iOS 壁纸感（view 的 background 字符串按 CSS background 处理）
+GLASS_BG = ("radial-gradient(at 12% 18%, #9ec5ff 0, transparent 42%), "
+            "radial-gradient(at 88% 12%, #ffc2df 0, transparent 40%), "
+            "radial-gradient(at 75% 88%, #a9ecd0 0, transparent 45%), "
+            "radial-gradient(at 18% 90%, #ffdcae 0, transparent 45%), "
+            "radial-gradient(at 50% 50%, #d9d2ff 0, transparent 55%), #eef1f8")
+# 屏保叠加层(时钟/画作卡片)：深色画面上用更透、更亮的玻璃
+WP_GLASS = {"background": "rgba(255,255,255,0.14)",
+            "-webkit-backdrop-filter": "blur(28px) saturate(180%)", "backdrop-filter": "blur(28px) saturate(180%)",
+            "border": "1px solid rgba(255,255,255,0.35)", "border-radius": "26px",
+            "box-shadow": "inset 0 1px 0 rgba(255,255,255,0.55), 0 10px 40px rgba(0,0,0,0.25)",
+            "color": "#fff", "text-shadow": "0 1px 2px rgba(0,0,0,0.35)"}
+
+
+# 屏保卡片 = 时钟 + 画作介绍(EXIF ImageDescription)。WallPanel 每换一幅画都会重写这段 innerHTML：
+#  - <style> 里的动画因节点重建而重新开始：从下方弹入 → 停 ~10 秒 → 落下退场（按 display_time=60s 折算百分比）
+#  - 模板拿不到当前时间，用 innerHTML 里会执行的 onerror 事件取一次时间——卡片只露 10 秒，取一次就够
+_GLASS_INLINE = ";".join(f"{k}:{v}" for k, v in WP_GLASS.items())
+WP_CARD_TEMPLATE = (
+    "<style>@keyframes wpcard{0%{transform:translateY(160%);opacity:0}"
+    "4%{transform:translateY(0);opacity:1}17%{transform:translateY(0);opacity:1}"
+    "21%,100%{transform:translateY(160%);opacity:0}}"
+    ".wpc{animation:wpcard 60s cubic-bezier(.2,.9,.25,1) both;padding:0.9em 1.1em;" + _GLASS_INLINE + "}"
+    ".wpc .wpt{font-size:1.9em;font-weight:600;line-height:1.1}"
+    ".wpc .wpd{opacity:.85;margin:.15em 0 .6em;padding-bottom:.6em;border-bottom:1px solid rgba(255,255,255,.25)}"
+    ".wpc>div:last-of-type{max-width:none!important}</style>"
+    "<div class='wpc'><div class='wpt'></div><div class='wpd'></div>${ImageDescription}"
+    "<img src='data:,' alt='' style='display:none' onerror=\"var d=new Date(),p=function(n){return ('0'+n).slice(-2)},"
+    "c=this.parentNode;c.querySelector('.wpt').textContent=p(d.getHours())+':'+p(d.getMinutes());"
+    "c.querySelector('.wpd').textContent=(d.getMonth()+1)+'月'+d.getDate()+'日 · 周'+'日一二三四五六'[d.getDay()]\"></div>"
+)
+
+
+def glassify(cards):
+    """给除标题外的所有卡片挂 card-mod 玻璃样式(需 HACS card-mod；未装时该键被忽略)。"""
+    for c in cards:
+        if c.get("type") == "heading":
+            # 平板 WebView 加载 card-mod 后标题字号会塌缩成极小，显式写死字号
+            c["card_mod"] = {"style": ":host { --ha-heading-card-title-font-size: 20px; "
+                                      "--ha-heading-card-subtitle-font-size: 15px; }"}
+        elif c.get("text_only"):   # 纯文字卡保持透明，同样写死字号
+            c["card_mod"] = {"style": "ha-card { font-size: 15px; } ha-markdown { font-size: 15px; }"}
+        else:
+            c["card_mod"] = {"style": "ha-card { " + GLASS_CSS + " }"}
+    return cards
+
 
 def build(E):
     """E: 别名 -> 真实实体 ID。返回 Lovelace 配置。"""
@@ -110,7 +163,7 @@ def build(E):
 
     def food(k, name):  # 粮桶余量原值是 Normal/Low/Empty，翻成中文
         return {"type": "custom:mushroom-template-card", "entity": E[k], "primary": name,
-                "secondary": "{{ {'Normal':'粮充足','Low':'粮不多','Empty':'粮桶空'}.get(" + s(k) + ", " + s(k) + ") }}",
+                "secondary": "{{ {'Normal':'粮充足','Low':'粮不多','Empty':'粮桶空','unavailable':'离线','unknown':'—'}.get(" + s(k) + ", " + s(k) + ") }}",
                 "icon": "mdi:food-drumstick",
                 "icon_color": "{{ 'red' if " + s(k) + " == 'Empty' else 'amber' if " + s(k) + " == 'Low' else 'orange' }}",
                 "tap_action": {"action": "more-info"}, "grid_options": {"columns": 6, "rows": 1}}
@@ -160,6 +213,7 @@ def build(E):
     view = {
         "title": "客厅", "path": "home", "icon": "mdi:tablet-dashboard",
         "type": "sections", "max_columns": 3, "dense_section_placement": True,
+        "background": GLASS_BG,
         "sections": [
             # ── 列 1：此刻 + 环境天气 ──
             {"type": "grid", "cards": [
@@ -205,28 +259,30 @@ def build(E):
         ],
     }
 
+    for sec in view["sections"]:
+        glassify(sec["cards"])
+
     wallpanel = {
         "enabled": True,              # 桌面端临时关闭：地址后加 ?wp_enabled=false
         "hide_toolbar": True, "hide_sidebar": True, "fullscreen": False,   # 全屏交给 Fully
         "idle_time": 120,             # 无操作 2 分钟进相框
-        "display_time": 20, "crossfade_time": 3,
+        "display_time": 60, "crossfade_time": 3,   # 每幅画停 1 分钟
         "image_url": PHOTO_DIR,
         "media_order": "random",
-        # 图源是名画：完整显示不裁边，空白处用本图模糊放大填充。
+        # 横竖都 cover 铺满：用户要求不留边。代价是竖幅/方形画会被裁掉上下一截（只留中段）。
         # 右下角画作介绍卡片取自图片 EXIF 的 ImageDescription(HTML)，由 wallpanel_paintings.py 写入
-        "image_fit_landscape": "contain", "image_fit_portrait": "contain", "image_background": "image",
-        "show_image_info": True, "image_info_template": "${ImageDescription}",
+        "image_fit_landscape": "cover", "image_fit_portrait": "cover", "image_background": "image",
+        "show_image_info": True, "image_info_template": WP_CARD_TEMPLATE,
         "screensaver_entity": "input_boolean.zhong_kong_ping_ping_bao",
         # 时钟固定左上角不漂移：本机是 LCD 不怕烧屏；换 OLED 时改回 60/17 让它慢漂
         "info_animation_duration_x": 0, "info_animation_duration_y": 0,
-        "style": {"wallpanel-screensaver-info-box": {"--ha-card-background": "rgba(0,0,0,0.35)",
-                                                       "--primary-text-color": "#fff",
-                                                       "--secondary-text-color": "#ddd",
-                                                       "border-radius": "16px", "margin": "24px",
-                                                       "width": "fit-content", "max-width": "20em"},
-                  "wallpanel-screensaver-image-info": {"color": "#fff", "font-size": "1em",
-                                                       "background": "#000000a0", "padding": "0.8em 1.1em",
-                                                       "border-radius": "14px", "bottom": "24px", "right": "24px"}},
+        # 时钟+画作介绍合成一张卡，放在画作信息里渲染；WallPanel 自带的信息框(时钟卡)隐藏
+        "style": {"wallpanel-screensaver-info-box": {"display": "none"},
+                  "wallpanel-screensaver-image-info": {"background": "none", "border": "none", "padding": "0",
+                                                       "box-shadow": "none", "backdrop-filter": "none",
+                                                       "left": "28px", "right": "auto", "bottom": "28px",
+                                                       "max-width": "300px", "font-size": "0.8em",
+                                                       "overflow": "visible"}},
         "cards": [
             {"type": "markdown", "content": "# {{ now().strftime('%H:%M') }}\n"
                                             "{{ now().strftime('%m月%d日') }} · {{ ['周一','周二','周三','周四','周五','周六','周日'][now().weekday()] }}　"

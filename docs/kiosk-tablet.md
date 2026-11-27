@@ -37,11 +37,18 @@
 - 配置写在**仪表板配置顶层的 `wallpanel:` 键**里，只对这块仪表板生效，别的仪表板不受影响
 - 关键项：`idle_time: 120`（无操作 2 分钟进相框）、`display_time: 20`、`hide_toolbar/hide_sidebar: true`（只在加载时生效一次，不够用，见下文 kiosk-mode）、`fullscreen: false`（全屏交给 Fully）、屏保上叠一张时钟 + 气温卡并让它慢速漂移
 - **图源**：`media-source://media_source/local/wallpanel`，即 HA「媒体 → My media → wallpanel」文件夹。往里传照片即上墙，随机顺序
-- **当前内容是 12 幅公有领域名画**（梵高、莫奈、北斋、勃鲁盖尔、透纳等），取自 Wikimedia Commons，长边 2000px、约 0.5–1.4 MB/张。全流程脚本 `scripts/wallpanel_paintings.py`：下载 → 缩图 → 写介绍 → 删同名旧图 → 上传；加画就往脚本的 `PAINTINGS` 里加一条再跑
-- **画作介绍卡片**（右下角：画名 / 作者·年代·收藏地 / 两三句介绍）：WallPanel 的 `image_info_template` 能引用 EXIF 标签，且按 innerHTML 渲染。于是把卡片写成一段 HTML 存进 EXIF 的 `ImageDescription`，模板写 `${ImageDescription}`。坑：WallPanel 内置的 exif-js 逐字节按 ASCII 读，UTF-8 中文直接乱码——解法是把非 ASCII 字符全转成 `&#xxxx;` 实体（Python `encode("ascii", "xmlcharrefreplace")`），EXIF 里存纯 ASCII，浏览器渲染时还原成中文。只对 jpg 生效
-- **名画不能裁**：`image_fit_landscape` 用 `contain` 而不是照片常用的 `cover`，留白处 `image_background: image` 用本图模糊放大填充，不出现黑边
-- **时钟固定左上角**（`info_animation_duration_x/y: 0`）。防烧屏的要点不是画面在不在换，而是**固定不动的叠加层**（时钟、卡片）会一直停在同一位置——LCD 无所谓；换 OLED 时把这两个值改回 60/17 让时钟慢漂
-- Commons 对短时间重复下载会回 429：脚本只为本地缓存里缺的图查 API，且先下完再落盘（中途失败不留空文件）
+- **当前 99 幅**，全部公有领域 / CC0，清单在 `scripts/wallpanel_paintings_data.py`（来源、画名、作者、年代、收藏、中文介绍），流程脚本 `scripts/wallpanel_paintings.py`：下载 → 长边 2000px → 写介绍 → 删同名旧图 → 上传
+  - 图源三家：Wikimedia Commons（31 幅名作）、**芝加哥艺术博物馆**（AIC，36 幅）、**克利夫兰艺术博物馆**（CMA，32 幅）。两家博物馆都是 CC0 开放数据、有正式 API、不限流，数据里只记藏品 ID，图片地址运行时现查
+  - Commons 对短时间重复请求回 429：脚本只为缓存里缺的图查 API、遇 429 退避重试；先下完再落盘，中途失败不留空文件
+  - 大都会博物馆的开放 API 现已下线（返回 410），没用上
+- **画作介绍写进 EXIF**：WallPanel 的 `image_info_template` 能引用 EXIF 标签，且按 innerHTML 渲染。介绍写成一段 HTML 存进 `ImageDescription`。坑：WallPanel 内置的 exif-js 逐字节按 ASCII 读，UTF-8 中文直接乱码——解法是非 ASCII 全转 `&#xxxx;` 实体（Python `encode("ascii", "xmlcharrefreplace")`），浏览器渲染时还原
+- **时钟 + 介绍合成一张卡，只在每幅画开头约 10 秒出现**（从下方弹入、停留、落下退场）：
+  - WallPanel 自带的信息框（时钟卡）隐藏，卡片整体由 `image_info_template` 渲染：`<style>` 里的 `@keyframes` + `${ImageDescription}`
+  - WallPanel 每换一幅画都会重写这段 innerHTML，节点重建 → 动画自然重新开始。动画总长 60s 对齐 `display_time`，按百分比折算弹入/停留/退场
+  - 模板里拿不到当前时间：用 innerHTML 中会执行的 `<img onerror>` 取一次时间填进卡片。卡片只露 10 秒，取一次足够。改 `display_time` 时要同步改动画时长
+- **铺满**：横竖都用 `cover`（`image_fit_landscape/portrait`），不留边；代价是竖幅、方形画会被裁掉上下一截
+- **每幅停 60 秒**（`display_time: 60`）
+- **防烧屏**：画面一直在换不怕烧屏，怕的是固定不动的叠加层。现在卡片每分钟只露 10 秒，OLED 也无妨
 - **调试技巧**：WallPanel 任何配置项都能用 `?wp_<键>=<值>` 临时覆盖，例如 `?wp_idle_time=5` 五秒进屏保，不用改配置
 - **建文件夹不用 SSH**：`/api/media_source/local_source/upload` 上传到不存在的目录时会自动建目录（实测），之后用 WS `media_source/local_source/remove` 删掉占位文件即可
 - `screensaver_entity: input_boolean.zhong_kong_ping_ping_bao`（辅助开关「中控屏屏保」）：屏保运行时为 on。自动化把它置 on 能强制进相框，置 off 能唤回仪表板
@@ -136,3 +143,14 @@
 
 - Petkit 回退到 1.27.0 后，三猫的「上次使用日期」都是 Unknown，哦多茄和雕猫的称重/时长不可用，所以猫卡片目前大多显示 `—`。这是集成侧的问题，仪表板不用改，集成修好后会自动显示数据
 - 主仪表板「贪玩兰粤」里写死的雕猫实体 ID 已经漂移，需要单独修
+
+## 八、iOS 液态玻璃风格
+
+- **原理**：半透明底 + `backdrop-filter: blur() saturate()` + 细白描边 + 顶部内高光。玻璃要有彩色背景透上来才看得出，所以仪表板背景换成几团柔和色斑叠出的渐变（view 的 `background` 字符串按 CSS background 处理，无需图片）
+- **屏保卡片**：样式直接写在 WallPanel 的 `style` 和卡片模板里，不依赖插件
+- **仪表板卡片**：HA 原生卡片不支持 `backdrop-filter`，需要 HACS 插件 **card-mod**，脚本给每张卡挂 `card_mod.style`（标题和纯文字卡除外）
+- **card-mod 装不上的坑**：HACS 下载 card-mod 走 `raw.githubusercontent.com`，HA 主机连接被重置（国内网络），连试多次失败。WallPanel、kiosk-mode 走的是 GitHub Release 附件，不受影响
+  - 绕法：Lovelace 资源直接登记 jsDelivr 镜像 `https://gcore.jsdelivr.net/gh/thomasloven/lovelace-card-mod@v4.2.1/card-mod.js`（锁版本）
+  - **`cdn.jsdelivr.net` 国内直连不通**，`gcore` / `fastly` / `testingcf` / `quantil` 子域可用。判断平板能否访问：在同一局域网的电脑上 `curl --noproxy '*'` 测——电脑若开着代理，浏览器里能打开不代表平板能打开
+  - 代价：平板每次冷启动要从公网 CDN 拉这个文件；CDN 不可达时卡片退回普通白卡，功能不受影响。网络条件允许时改回 HACS 安装
+  - 首次加载偶有时序问题（卡片先于 card-mod 渲染，样式没套上），重载一次即可

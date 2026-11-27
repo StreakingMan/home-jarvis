@@ -10,6 +10,7 @@
 - **Fully 接入 HA + 亮灭屏**：亮屏改用平板前置摄像头移动侦测（不用外部人在传感器）；10 分钟无动静 Fully 自己熄屏；23:30–07:00 由两条自动化关掉移动侦测并熄屏。顺手修了 `ha.sh call` 在 zsh 下的 JSON 拼接 bug（`${4:-{}}` 会多出一个 `}`，此前所有 call 都静默失败）→ `docs/kiosk-tablet.md`
 - **防退出与隐藏侧边栏**：Fully Kiosk 模式（PIN + 设为默认桌面）堵住回桌面；WallPanel 隐藏侧边栏只生效一次，熄屏唤醒后复现，改装 kiosk-mode 持续隐藏 → `docs/kiosk-tablet.md`
 - **相框画作介绍卡片**：介绍以 HTML 写进图片 EXIF，中文转 HTML 实体绕开 exif-js 的 ASCII 解码；时钟改为固定角落 → `docs/kiosk-tablet.md`
+- **相框扩到 99 幅 + 液态玻璃**：芝加哥/克利夫兰两家博物馆的 CC0 开放 API 补齐画作；时钟与介绍合成一张卡、每幅画开头 10 秒弹入弹出；横竖都 cover 铺满、每幅 60 秒；仪表板与屏保改 iOS 液态玻璃风格，card-mod 因 HACS 连不上 GitHub 改走 jsDelivr 国内可达镜像 → `docs/kiosk-tablet.md`
 - **Fully Kiosk 设置清单**：起始页用固定 IP 不用 `.local`、屏保/熄屏都关掉交给 WallPanel 和 HA、HyperOS 保活三件套 → `docs/kiosk-tablet.md`
 
 ## 2026-11-23 · 中控屏闲置相框
