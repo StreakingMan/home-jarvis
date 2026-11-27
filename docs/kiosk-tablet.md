@@ -42,6 +42,7 @@
 - **调试技巧**：WallPanel 任何配置项都能用 `?wp_<键>=<值>` 临时覆盖，例如 `?wp_idle_time=5` 五秒进屏保，不用改配置
 - **建文件夹不用 SSH**：`/api/media_source/local_source/upload` 上传到不存在的目录时会自动建目录（实测），之后用 WS `media_source/local_source/remove` 删掉占位文件即可
 - `screensaver_entity: input_boolean.zhong_kong_ping_ping_bao`（辅助开关「中控屏屏保」）：屏保运行时为 on。自动化把它置 on 能强制进相框，置 off 能唤回仪表板
+- **刚登录完那次侧边栏可能还在**：登录跳转后的首次加载，WallPanel 隐藏侧边栏的时机早于侧边栏渲染。重载一次即可（Fully 集成的「加载起始 URL」按钮）；之后开机/重载都正常
 - 桌面端编辑这块仪表板时，地址后加 `?wp_enabled=false` 临时关掉 WallPanel（工具栏才会出来）
 
 ## 四、Fully Kiosk 设置清单
