@@ -54,6 +54,7 @@
 - Web Content Settings → Start URL：`http://<HA 固定 IP>/zhong-kong-ping/home`
   - 用固定 IP 不用 `homeassistant.local`：安卓 WebView 对 mDNS 的 `.local` 解析不稳，偶发打不开就是白屏。固定 IP 见路由器 DHCP 保留，不入库
 - Web Browsing Settings：打开 Autoplay Videos（摄像头流要用）
+  - 注意：Fully 集成的「截屏」实体截不到视频层，摄像头卡片在截图里是空白，但平板上实际有画面。远程排查时别被截图骗了
 - 首次打开会进 HA 登录页：本宅在「设置 → 人员 → 添加人员」建了专用账号「中控屏」（允许登录、仅限本地网络、**非管理员**），平板上用它登录并勾「保持登录状态」。非管理员看不到设置，客厅里谁点都改不了配置
 
 **外观与锁定**
