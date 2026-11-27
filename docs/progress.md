@@ -12,6 +12,7 @@
 - **相框画作介绍卡片**：介绍以 HTML 写进图片 EXIF，中文转 HTML 实体绕开 exif-js 的 ASCII 解码；时钟改为固定角落 → `docs/kiosk-tablet.md`
 - **相框扩到 99 幅 + 液态玻璃**：芝加哥/克利夫兰两家博物馆的 CC0 开放 API 补齐画作；时钟与介绍合成一张卡、每幅画开头 10 秒弹入弹出；横竖都 cover 铺满、每幅 60 秒；仪表板与屏保改 iOS 液态玻璃风格，card-mod 因 HACS 连不上 GitHub 改走 jsDelivr 国内可达镜像 → `docs/kiosk-tablet.md`
 - **中控屏重新规划**：定位为「信息展示 + 提醒」，去掉猫厕所控制与摄像头；按此刻 / 宠物 / 喂食与如厕 / 耗材组织，Petkit 头像、图标颜色、饼图余量代替文字；如厕频率改由猫厕所「使用次数 + 上次使用于」推算（Petkit 单猫日期不可靠）；新增本地待办「留言板」 → `docs/kiosk-tablet.md`
+- **集便仓三天未清理提醒**：每天 9 点检查，满 3 天往留言板加待办（去重），清理后自动勾掉 → `docs/kiosk-tablet.md`
 - **Fully Kiosk 设置清单**：起始页用固定 IP 不用 `.local`、屏保/熄屏都关掉交给 WallPanel 和 HA、HyperOS 保活三件套 → `docs/kiosk-tablet.md`
 
 ## 2026-11-23 · 中控屏闲置相框

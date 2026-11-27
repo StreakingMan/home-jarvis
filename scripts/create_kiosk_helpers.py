@@ -88,12 +88,22 @@ async def main():
             rest("POST", f"/api/config/config_entries/flow/{flow['flow_id']}", {"todo_list_name": TODO_NAME})
             print("建待办", TODO_NAME)
 
+        states = await call(ws, {"type": "get_states"})   # 留言板可能是刚建的，重新拉一次
+        by = {}
+        for st in states:
+            by.setdefault(norm(st["attributes"].get("friendly_name")), []).append(st["entity_id"])
+        todo = eid(TODO_NAME, "todo")
+        # 留言板里该集便仓「未完成」的待办（按「检查 xxx 集便仓」前缀匹配）
+        open_items = ("{{ (items['%s']['items'] | selectattr('status','eq','needs_action') "
+                      "| map(attribute='summary') | select('match', '检查 ' ~ repeat.item.name) | list) }}" % todo)
+
         cat_map = {c: [eid(f"{c}今日如厕", "counter"), eid(f"{c}上次如厕", "input_datetime")] for c in CATS}
         box = {k: {"times": eid(f"{p} 使用次数", "sensor"), "by": eid(f"{p} 上次使用于", "sensor"),
                    "presence": eid(f"{p} 垃圾箱在位", "binary_sensor"), "full": eid(f"{p} 垃圾箱已满", "binary_sensor"),
                    "cleaned": eid(f"{k}集便仓上次清理", "input_datetime")}
                for k, p in BOXES.items()}
         bad = ["unknown", "unavailable", "none", ""]
+        bins = [{"name": f"{k} 集便仓", "dt": b["cleaned"]} for k, b in box.items()]
 
         automations = {
             "kiosk_cat_toilet_count": {
@@ -133,6 +143,34 @@ async def main():
                 ],
             },
         }
+        # 3 天没清理集便仓 → 每天 9 点往留言板加一条检查待办（已有未完成的同名待办则不重复加）
+        automations["kiosk_wastebin_check"] = {
+            "alias": "中控屏 集便仓三天未清理提醒",
+            "description": "距上次清理满 3 天，往留言板加「检查 xxx 集便仓」待办；清理后由「集便仓清理记录」自动勾掉",
+            "mode": "single",
+            "triggers": [{"trigger": "time", "at": "09:00:00"}],
+            "actions": [
+                {"action": "todo.get_items", "target": {"entity_id": todo}, "data": {"status": "needs_action"},
+                 "response_variable": "items"},
+                {"repeat": {"for_each": bins, "sequence": [
+                    {"variables": {"days": "{{ ((now() - (states(repeat.item.dt)|as_datetime|as_local)).total_seconds() / 86400)|int(0) }}",
+                                   "pending": open_items}},
+                    {"if": [{"condition": "template", "value_template": "{{ days >= 3 and pending|length == 0 }}"}],
+                     "then": [{"action": "todo.add_item", "target": {"entity_id": todo},
+                               "data": {"item": "检查 {{ repeat.item.name }}（已 {{ days }} 天没清理）"}}]},
+                ]}},
+            ],
+        }
+        # 清理记录自动化追加：把该台对应的检查待办勾掉
+        automations["kiosk_wastebin_cleaned"]["actions"] += [
+            {"action": "todo.get_items", "target": {"entity_id": todo}, "data": {"status": "needs_action"},
+             "response_variable": "items"},
+            {"variables": {"names": {k: f"{k} 集便仓" for k in box}}},
+            {"repeat": {"for_each": "{{ items['%s']['items'] | selectattr('status','eq','needs_action') "
+                                    "| map(attribute='summary') | select('match', '检查 ' ~ names[trigger.id]) | list }}" % todo,
+                        "sequence": [{"action": "todo.update_item", "target": {"entity_id": todo},
+                                      "data": {"item": "{{ repeat.item }}", "status": "completed"}}]}},
+        ]
         for aid, cfg in automations.items():
             rest("POST", f"/api/config/automation/config/{aid}", cfg)
             print("自动化", cfg["alias"])
