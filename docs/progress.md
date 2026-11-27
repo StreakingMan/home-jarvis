@@ -8,6 +8,7 @@
 - **WallPanel 相框落地**：HACS 装 4.68.1，配置挂在仪表板顶层只作用于中控屏；图源 HA 媒体库 `wallpanel` 文件夹（上传接口会自动建目录，免 SSH）；屏保状态同步到辅助开关「中控屏屏保」供自动化读写 → `docs/kiosk-tablet.md`
 - **相框内容**：12 幅公有领域名画（Wikimedia Commons），完整显示 + 模糊背景，文件名当画签 → `docs/kiosk-tablet.md`
 - **Fully 接入 HA + 亮灭屏**：亮屏改用平板前置摄像头移动侦测（不用外部人在传感器）；10 分钟无动静 Fully 自己熄屏；23:30–07:00 由两条自动化关掉移动侦测并熄屏。顺手修了 `ha.sh call` 在 zsh 下的 JSON 拼接 bug（`${4:-{}}` 会多出一个 `}`，此前所有 call 都静默失败）→ `docs/kiosk-tablet.md`
+- **防退出与隐藏侧边栏**：Fully Kiosk 模式（PIN + 设为默认桌面）堵住回桌面；WallPanel 隐藏侧边栏只生效一次，熄屏唤醒后复现，改装 kiosk-mode 持续隐藏 → `docs/kiosk-tablet.md`
 - **Fully Kiosk 设置清单**：起始页用固定 IP 不用 `.local`、屏保/熄屏都关掉交给 WallPanel 和 HA、HyperOS 保活三件套 → `docs/kiosk-tablet.md`
 
 ## 2026-11-23 · 中控屏闲置相框

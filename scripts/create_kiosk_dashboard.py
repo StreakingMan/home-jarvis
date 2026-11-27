@@ -229,7 +229,10 @@ def build(E):
                                             "{{ state_attr('" + E["weather"] + "','temperature') }}°C"},
         ],
     }
-    return {"title": TITLE, "wallpanel": wallpanel, "views": [view]}
+    # WallPanel 的 hide_sidebar 只在加载时生效一次，熄屏唤醒后 HA 会把侧边栏重新画出来；
+    # kiosk-mode(HACS) 持续生效。电脑上编辑本仪表板时网址加 ?disable_km
+    kiosk_mode = {"hide_sidebar": True, "hide_header": True}
+    return {"title": TITLE, "kiosk_mode": kiosk_mode, "wallpanel": wallpanel, "views": [view]}
 
 
 _id = 0

@@ -35,15 +35,15 @@
 
 - HACS 前端插件 `j-a-n/lovelace-wallpanel`（本宅 4.68.1），装上后 HACS 自动注册 Lovelace 资源
 - 配置写在**仪表板配置顶层的 `wallpanel:` 键**里，只对这块仪表板生效，别的仪表板不受影响
-- 关键项：`idle_time: 120`（无操作 2 分钟进相框）、`display_time: 20`、`hide_toolbar/hide_sidebar: true`（替代 kiosk-mode 插件，少装一个）、`fullscreen: false`（全屏交给 Fully）、屏保上叠一张时钟 + 气温卡并让它慢速漂移
+- 关键项：`idle_time: 120`（无操作 2 分钟进相框）、`display_time: 20`、`hide_toolbar/hide_sidebar: true`（只在加载时生效一次，不够用，见下文 kiosk-mode）、`fullscreen: false`（全屏交给 Fully）、屏保上叠一张时钟 + 气温卡并让它慢速漂移
 - **图源**：`media-source://media_source/local/wallpanel`，即 HA「媒体 → My media → wallpanel」文件夹。往里传照片即上墙，随机顺序
 - **当前内容是 12 幅公有领域名画**（梵高、莫奈、北斋、勃鲁盖尔、透纳等），取自 Wikimedia Commons，缩到长边 2000px、约 1.2 MB/张。文件名就是「画家-画名.jpg」，屏保右下角直接显示文件名当画签（WallPanel 的 `${image.filename}`；只对 jpg 生效，所以去不掉 `.jpg` 后缀）
 - **名画不能裁**：`image_fit_landscape` 用 `contain` 而不是照片常用的 `cover`，留白处 `image_background: image` 用本图模糊放大填充，不出现黑边
 - **调试技巧**：WallPanel 任何配置项都能用 `?wp_<键>=<值>` 临时覆盖，例如 `?wp_idle_time=5` 五秒进屏保，不用改配置
 - **建文件夹不用 SSH**：`/api/media_source/local_source/upload` 上传到不存在的目录时会自动建目录（实测），之后用 WS `media_source/local_source/remove` 删掉占位文件即可
 - `screensaver_entity: input_boolean.zhong_kong_ping_ping_bao`（辅助开关「中控屏屏保」）：屏保运行时为 on。自动化把它置 on 能强制进相框，置 off 能唤回仪表板
-- **刚登录完那次侧边栏可能还在**：登录跳转后的首次加载，WallPanel 隐藏侧边栏的时机早于侧边栏渲染。重载一次即可（Fully 集成的「加载起始 URL」按钮）；之后开机/重载都正常
-- 桌面端编辑这块仪表板时，地址后加 `?wp_enabled=false` 临时关掉 WallPanel（工具栏才会出来）
+- **隐藏侧边栏不能只靠 WallPanel**：它的 `hide_sidebar` 只在页面加载时执行一次，熄屏唤醒/退出屏保后 HA 会把侧边栏重新画出来（平板上实测复现）。改由 HACS 前端插件 **kiosk-mode**（NemesisRE）负责，仪表板顶层加 `kiosk_mode: {hide_sidebar: true, hide_header: true}`，它持续监听页面，实测重载、熄屏再亮屏后侧边栏都不再出现。电脑上编辑本仪表板时网址加 `?disable_km`
+- 桌面端编辑这块仪表板时，地址后加 `?wp_enabled=false&disable_km` 临时关掉 WallPanel 和 kiosk-mode（工具栏和侧边栏才会出来）
 
 ## 四、Fully Kiosk 设置清单
 
