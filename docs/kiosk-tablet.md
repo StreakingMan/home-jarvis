@@ -37,8 +37,11 @@
 - 配置写在**仪表板配置顶层的 `wallpanel:` 键**里，只对这块仪表板生效，别的仪表板不受影响
 - 关键项：`idle_time: 120`（无操作 2 分钟进相框）、`display_time: 20`、`hide_toolbar/hide_sidebar: true`（只在加载时生效一次，不够用，见下文 kiosk-mode）、`fullscreen: false`（全屏交给 Fully）、屏保上叠一张时钟 + 气温卡并让它慢速漂移
 - **图源**：`media-source://media_source/local/wallpanel`，即 HA「媒体 → My media → wallpanel」文件夹。往里传照片即上墙，随机顺序
-- **当前内容是 12 幅公有领域名画**（梵高、莫奈、北斋、勃鲁盖尔、透纳等），取自 Wikimedia Commons，缩到长边 2000px、约 1.2 MB/张。文件名就是「画家-画名.jpg」，屏保右下角直接显示文件名当画签（WallPanel 的 `${image.filename}`；只对 jpg 生效，所以去不掉 `.jpg` 后缀）
+- **当前内容是 12 幅公有领域名画**（梵高、莫奈、北斋、勃鲁盖尔、透纳等），取自 Wikimedia Commons，长边 2000px、约 0.5–1.4 MB/张。全流程脚本 `scripts/wallpanel_paintings.py`：下载 → 缩图 → 写介绍 → 删同名旧图 → 上传；加画就往脚本的 `PAINTINGS` 里加一条再跑
+- **画作介绍卡片**（右下角：画名 / 作者·年代·收藏地 / 两三句介绍）：WallPanel 的 `image_info_template` 能引用 EXIF 标签，且按 innerHTML 渲染。于是把卡片写成一段 HTML 存进 EXIF 的 `ImageDescription`，模板写 `${ImageDescription}`。坑：WallPanel 内置的 exif-js 逐字节按 ASCII 读，UTF-8 中文直接乱码——解法是把非 ASCII 字符全转成 `&#xxxx;` 实体（Python `encode("ascii", "xmlcharrefreplace")`），EXIF 里存纯 ASCII，浏览器渲染时还原成中文。只对 jpg 生效
 - **名画不能裁**：`image_fit_landscape` 用 `contain` 而不是照片常用的 `cover`，留白处 `image_background: image` 用本图模糊放大填充，不出现黑边
+- **时钟固定左上角**（`info_animation_duration_x/y: 0`）。防烧屏的要点不是画面在不在换，而是**固定不动的叠加层**（时钟、卡片）会一直停在同一位置——LCD 无所谓；换 OLED 时把这两个值改回 60/17 让时钟慢漂
+- Commons 对短时间重复下载会回 429：脚本只为本地缓存里缺的图查 API，且先下完再落盘（中途失败不留空文件）
 - **调试技巧**：WallPanel 任何配置项都能用 `?wp_<键>=<值>` 临时覆盖，例如 `?wp_idle_time=5` 五秒进屏保，不用改配置
 - **建文件夹不用 SSH**：`/api/media_source/local_source/upload` 上传到不存在的目录时会自动建目录（实测），之后用 WS `media_source/local_source/remove` 删掉占位文件即可
 - `screensaver_entity: input_boolean.zhong_kong_ping_ping_bao`（辅助开关「中控屏屏保」）：屏保运行时为 on。自动化把它置 on 能强制进相框，置 off 能唤回仪表板

@@ -212,17 +212,21 @@ def build(E):
         "display_time": 20, "crossfade_time": 3,
         "image_url": PHOTO_DIR,
         "media_order": "random",
-        # 图源是名画：完整显示不裁边，空白处用本图模糊放大填充；左下角显示画名(取文件名)
+        # 图源是名画：完整显示不裁边，空白处用本图模糊放大填充。
+        # 右下角画作介绍卡片取自图片 EXIF 的 ImageDescription(HTML)，由 wallpanel_paintings.py 写入
         "image_fit_landscape": "contain", "image_fit_portrait": "contain", "image_background": "image",
-        "show_image_info": True, "image_info_template": "${image.filename}",
+        "show_image_info": True, "image_info_template": "${ImageDescription}",
         "screensaver_entity": "input_boolean.zhong_kong_ping_ping_bao",
-        "info_animation_duration_x": 60, "info_animation_duration_y": 17,   # 时钟慢漂，防烧屏
+        # 时钟固定左上角不漂移：本机是 LCD 不怕烧屏；换 OLED 时改回 60/17 让它慢漂
+        "info_animation_duration_x": 0, "info_animation_duration_y": 0,
         "style": {"wallpanel-screensaver-info-box": {"--ha-card-background": "rgba(0,0,0,0.35)",
                                                        "--primary-text-color": "#fff",
                                                        "--secondary-text-color": "#ddd",
-                                                       "border-radius": "16px"},
-                  "wallpanel-screensaver-image-info": {"color": "#fff", "font-size": "1.1em",
-                                                       "background": "#00000088", "padding": "0.2em 0.6em"}},
+                                                       "border-radius": "16px", "margin": "24px",
+                                                       "width": "fit-content", "max-width": "20em"},
+                  "wallpanel-screensaver-image-info": {"color": "#fff", "font-size": "1em",
+                                                       "background": "#000000a0", "padding": "0.8em 1.1em",
+                                                       "border-radius": "14px", "bottom": "24px", "right": "24px"}},
         "cards": [
             {"type": "markdown", "content": "# {{ now().strftime('%H:%M') }}\n"
                                             "{{ now().strftime('%m月%d日') }} · {{ ['周一','周二','周三','周四','周五','周六','周日'][now().weekday()] }}　"
