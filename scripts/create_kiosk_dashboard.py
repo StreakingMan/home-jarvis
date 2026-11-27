@@ -50,7 +50,6 @@ NAMES = {
     "pro_bin":     "全自动猫厕所 MAX PRO 2 垃圾箱已满",
     "pro_n50":     "全自动猫厕所 MAX PRO 2 除臭小方N50剩余天数",
     "pro_scoop":   "全自动猫厕所 MAX PRO 2 清理",
-    "pro_cam":     "全自动猫厕所 MAX PRO 2",
     # 喂食 / 饮水
     "f1_food":     "米家智能宠物喂食器 宠物喂食机 宠物粮剩余量",
     "f1_dry":      "米家智能宠物喂食器 干燥剂 干燥剂剩余时间",
@@ -61,7 +60,7 @@ NAMES = {
     "fw_batt":     "米家无线智能宠物饮水机 电池 电池电量",
     "fw_times":    "米家无线智能宠物饮水机 宠物饮水机 当天出水次数",
 }
-DOMAIN_HINT = {"pro_cam": "camera.", "weather": "weather."}   # 同名实体按域消歧
+DOMAIN_HINT = {"weather": "weather."}   # 同名实体按域消歧
 
 
 def norm(s):
@@ -131,7 +130,7 @@ WP_CARD_TEMPLATE = (
 def glassify(cards):
     """给除标题外的所有卡片挂 card-mod 玻璃样式(需 HACS card-mod；未装时该键被忽略)。"""
     for c in cards:
-        if c.get("type") != "heading" and not c.get("text_only"):   # 标题和纯文字卡保持透明
+        if c.get("type") != "heading" and not c.get("text_only") and "card_mod" not in c:   # 标题/纯文字/自带样式的卡跳过
             c["card_mod"] = {"style": "ha-card { " + GLASS_CSS + " }"}
     return cards
 
@@ -162,9 +161,24 @@ def build(E):
                 "icon_color": "{{ 'red' if " + s(k) + " == 'Empty' else 'amber' if " + s(k) + " == 'Low' else 'orange' }}",
                 "tap_action": {"action": "more-info"}, "grid_options": {"columns": 6, "rows": 1}}
 
-    clock_md = ("<center>\n\n# {{ now().strftime('%H:%M') }}\n"
-                "{{ now().strftime('%m月%d日') }} · {{ ['周一','周二','周三','周四','周五','周六','周日'][now().weekday()] }}"
-                "\n\n</center>")
+    # iOS 锁屏式时钟：日期小字在上，时间超大细体
+    clock_md = ("<center>\n\n### {{ now().month }}月{{ now().day }}日 "
+                "{{ ['星期一','星期二','星期三','星期四','星期五','星期六','星期日'][now().weekday()] }}\n\n"
+                "# {{ now().strftime('%H:%M') }}\n\n</center>")
+    clock_mod = {"style": {
+        ".": "ha-card { background: none; border: none; box-shadow: none; }",
+        "ha-markdown$": ("h3 { font-size: 22px; font-weight: 600; opacity: .7; margin: 0; letter-spacing: .5px; } "
+                         "h1 { font-size: 112px; font-weight: 200; line-height: 1; margin: 2px 0 0; letter-spacing: -3px; }")}}
+    # iOS 天气小组件：只显示今天，天空色渐变按日夜切换（card-mod 模板）
+    weather_mod = {"style": (
+        "ha-card { background: {% if is_state('sun.sun','above_horizon') %}"
+        "linear-gradient(180deg,#3d8be0 0%,#79b6f2 100%){% else %}linear-gradient(180deg,#0e1c3d 0%,#2c4377 100%){% endif %}; "
+        "border: 1px solid rgba(255,255,255,0.35); border-radius: 26px; "
+        "box-shadow: inset 0 1px 0 rgba(255,255,255,0.45), 0 10px 30px rgba(20,40,100,0.18); "
+        "--primary-text-color: #fff; --secondary-text-color: rgba(255,255,255,0.8); color: #fff; } "
+        ".temp { font-size: 64px !important; font-weight: 200 !important; } "
+        ".state { font-size: 20px !important; font-weight: 600 !important; } "
+        ".forecast { display: none !important; }")}
 
     def cat(icon, name, p):
         return {
@@ -211,10 +225,13 @@ def build(E):
         "sections": [
             # ── 列 1：此刻 + 环境天气 ──
             {"type": "grid", "cards": [
-                {"type": "markdown", "content": clock_md, "text_only": True,
+                {"type": "markdown", "content": clock_md, "text_only": True, "card_mod": clock_mod,
                  "grid_options": {"columns": "full"}},
                 {"type": "weather-forecast", "entity": E["weather"], "forecast_type": "daily",
-                 "show_current": True, "show_forecast": True, "grid_options": {"columns": "full"}},
+                 "name": "贪玩兰粤",
+                 # 保留预报数据才有「今日最高/最低」那行；五日预报本身用 CSS 隐藏
+                 "show_current": True, "show_forecast": True, "card_mod": weather_mod,
+                 "grid_options": {"columns": "full"}},
                 {"type": "heading", "heading": "环境", "heading_style": "subtitle", "icon": "mdi:thermometer"},
                 {"type": "markdown", "content": env_md, "text_only": True, "grid_options": {"columns": "full"}},
                 tile("wall_t", "植物墙", icon="mdi:sprout", color="green"),
@@ -246,9 +263,6 @@ def build(E):
                 tile("pro_state", "PRO 2", icon="mdi:robot", color="indigo"),
                 tile("pro_litter", "PRO 2 猫砂", icon="mdi:grain", color="brown"),
                 press("pro_scoop", "PRO 2 铲屎", "mdi:shovel", "orange"),
-                {"type": "picture-entity", "entity": E["pro_cam"], "camera_image": E["pro_cam"],
-                 "camera_view": "live", "show_state": False, "show_name": False,
-                 "grid_options": {"columns": "full", "rows": 4}},
             ]},
         ],
     }
