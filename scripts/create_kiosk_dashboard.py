@@ -211,13 +211,18 @@ def build(E):
         "idle_time": 120,             # 无操作 2 分钟进相框
         "display_time": 20, "crossfade_time": 3,
         "image_url": PHOTO_DIR,
-        "media_order": "random", "image_fit_landscape": "cover", "image_fit_portrait": "contain",
+        "media_order": "random",
+        # 图源是名画：完整显示不裁边，空白处用本图模糊放大填充；左下角显示画名(取文件名)
+        "image_fit_landscape": "contain", "image_fit_portrait": "contain", "image_background": "image",
+        "show_image_info": True, "image_info_template": "${image.filename}",
         "screensaver_entity": "input_boolean.zhong_kong_ping_ping_bao",
         "info_animation_duration_x": 60, "info_animation_duration_y": 17,   # 时钟慢漂，防烧屏
         "style": {"wallpanel-screensaver-info-box": {"--ha-card-background": "rgba(0,0,0,0.35)",
                                                        "--primary-text-color": "#fff",
                                                        "--secondary-text-color": "#ddd",
-                                                       "border-radius": "16px"}},
+                                                       "border-radius": "16px"},
+                  "wallpanel-screensaver-image-info": {"color": "#fff", "font-size": "1.1em",
+                                                       "background": "#00000088", "padding": "0.2em 0.6em"}},
         "cards": [
             {"type": "markdown", "content": "# {{ now().strftime('%H:%M') }}\n"
                                             "{{ now().strftime('%m月%d日') }} · {{ ['周一','周二','周三','周四','周五','周六','周日'][now().weekday()] }}　"
