@@ -108,6 +108,13 @@ def build(E):
                                "target": {"entity_id": E[k]},
                                "confirmation": {"text": f"确定执行「{name}」？"}}}
 
+    def food(k, name):  # 粮桶余量原值是 Normal/Low/Empty，翻成中文
+        return {"type": "custom:mushroom-template-card", "entity": E[k], "primary": name,
+                "secondary": "{{ {'Normal':'粮充足','Low':'粮不多','Empty':'粮桶空'}.get(" + s(k) + ", " + s(k) + ") }}",
+                "icon": "mdi:food-drumstick",
+                "icon_color": "{{ 'red' if " + s(k) + " == 'Empty' else 'amber' if " + s(k) + " == 'Low' else 'orange' }}",
+                "tap_action": {"action": "more-info"}, "grid_options": {"columns": 6, "rows": 1}}
+
     clock_md = ("<center>\n\n# {{ now().strftime('%H:%M') }}\n"
                 "{{ now().strftime('%m月%d日') }} · {{ ['周一','周二','周三','周四','周五','周六','周日'][now().weekday()] }}"
                 "\n\n</center>")
@@ -176,16 +183,14 @@ def build(E):
                 {"type": "heading", "heading": "提醒", "heading_style": "subtitle", "icon": "mdi:bell-outline"},
                 {"type": "markdown", "content": alert_md, "grid_options": {"columns": "full"}},
                 {"type": "heading", "heading": "喂食 · 饮水", "heading_style": "subtitle", "icon": "mdi:bowl-mix"},
-                tile("f1_food", "喂食器", icon="mdi:food-drumstick", color="orange"),
-                tile("f2_food", "喂食器2", icon="mdi:food-drumstick", color="orange"),
+                food("f1_food", "喂食器"),
+                food("f2_food", "喂食器2"),
                 tile("f2_bowl", "食盆余粮", icon="mdi:bowl", color="deep-orange"),
                 tile("fw_times", "今日出水", icon="mdi:water", color="blue"),
             ]},
             # ── 列 3：猫厕所 ──
             {"type": "grid", "cards": [
-                {"type": "heading", "heading": "猫厕所", "heading_style": "title", "icon": "mdi:litter-box",
-                 "badges": [{"type": "entity", "entity": E["max_busy"], "name": "MAX 占用"},
-                            {"type": "entity", "entity": E["pro_busy"], "name": "PRO 2 占用"}]},
+                {"type": "heading", "heading": "猫厕所", "heading_style": "title", "icon": "mdi:litter-box"},
                 tile("max_state", "MAX", icon="mdi:robot", color="indigo"),
                 tile("max_litter", "MAX 猫砂", icon="mdi:grain", color="brown"),
                 press("max_scoop", "MAX 铲屎", "mdi:shovel", "orange"),
