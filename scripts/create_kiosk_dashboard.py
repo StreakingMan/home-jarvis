@@ -131,13 +131,7 @@ WP_CARD_TEMPLATE = (
 def glassify(cards):
     """给除标题外的所有卡片挂 card-mod 玻璃样式(需 HACS card-mod；未装时该键被忽略)。"""
     for c in cards:
-        if c.get("type") == "heading":
-            # 平板 WebView 加载 card-mod 后标题字号会塌缩成极小，显式写死字号
-            c["card_mod"] = {"style": ":host { --ha-heading-card-title-font-size: 20px; "
-                                      "--ha-heading-card-subtitle-font-size: 15px; }"}
-        elif c.get("text_only"):   # 纯文字卡保持透明，同样写死字号
-            c["card_mod"] = {"style": "ha-card { font-size: 15px; } ha-markdown { font-size: 15px; }"}
-        else:
+        if c.get("type") != "heading" and not c.get("text_only"):   # 标题和纯文字卡保持透明
             c["card_mod"] = {"style": "ha-card { " + GLASS_CSS + " }"}
     return cards
 
