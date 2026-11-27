@@ -69,10 +69,9 @@
 - Launch on Boot：开；停电重启后自己回到中控屏
 - 如果 HA 远程关屏没反应：给 Fully 开「设备管理器」权限（Fully 在需要时会弹窗申请），这是安卓上程序化息屏的前提（未实测，接入后验证）
 
-**移动检测（可选）**
+**移动检测**
 
-- ★ Motion Detection：可开 Visual Motion Detection（前置摄像头）+ Turn Screen On on Motion，作为人在传感器之外的兜底
-- 本宅首选客厅的小米人在传感器 Pro（毫米波，不用摄像头），所以这项默认不开
+- ★ Motion Detection：开 Visual Motion Detection（前置摄像头）+ Turn Screen On on Motion。本宅亮屏就靠它，见第六节
 
 **HyperOS / MIUI 专属**
 
@@ -89,17 +88,31 @@
 
 接入后平板成为一个设备，常用实体：屏幕开关（`switch` / `light` 形式的屏幕与亮度）、屏保开关、电量、充电状态、前台应用、`media_player`（可播 URL，第 11 节「嘴」的那条路）、加载起始页等按钮。
 
-## 六、三态联动
+## 六、三态联动（平板摄像头，不用外部传感器）
 
-| 状态 | 判定 | 屏幕 |
+**决定：亮屏靠平板自己的前置摄像头，不用客厅的人在传感器。** 屏幕跟前有没有人，平板自己看最准；外部传感器管的是整个房间，人在沙发另一头也会把屏点亮。移动侦测在 Fully 本地跑，画面不出平板。
+
+| 状态 | 判定 | 谁来做 |
 |---|---|---|
 | 有人在跟前操作 | 触摸 | 中控仪表板 |
-| 客厅有人、没碰平板 | 人在传感器 on，2 分钟无操作 | WallPanel 相框（WallPanel 自己处理，不需要自动化） |
-| 客厅没人 / 深夜 | 人在传感器 off 持续 10 分钟，或 23:30 后 | Fully 关屏 |
+| 有人经过、没碰平板 | 摄像头侦测到移动 → 亮屏；2 分钟无触摸 | Fully 亮屏，WallPanel 进相框 |
+| 没人 | 10 分钟既无触摸也无移动 | Fully「屏幕关闭计时器」= 600 秒熄屏 |
+| 深夜 | 23:30–07:00 | HA 自动化：关移动侦测并熄屏，07:00 恢复移动侦测 |
 
-需要的自动化只有两条：「客厅有人 → 开屏」「客厅无人 10 分钟或进入深夜 → 关屏」。实体按名称在 HA 里检索：「小米人在传感器Pro 传感器整体状态 有人无人状态」和 Fully 集成生成的屏幕实体。
+深夜那一档必须关掉移动侦测，否则夜里起来喝水路过也会被点亮。
 
-前提：人在传感器 Pro 的「雷达开启关闭」开关需为开，否则有人无人状态一直是 off，屏幕会被一直关掉。
+**怎么设的**——全部经 HA 的 Fully 集成完成，没在平板上手动点：
+
+- `switch.<平板>_motion_detection` 打开（「运动侦测」开关）
+- `fully_kiosk.set_config`：`screenOnOnMotion=true`、`stopScreensaverOnMotion=true`、`keepScreenOn=true`、`launchOnBoot=true`、`startURL=http://<HA IP>/zhong-kong-ping/home`
+- `number.<平板>_screen_off_timer` = 600
+- 两条自动化「中控屏 夜间熄屏」「中控屏 早上恢复」
+
+注意：
+
+- `set_config` 只写不读，调完返回 `[]` 就算成功。集成的「运动侦测」开关反映的是 `motionDetection` 键，用开关打开比 `set_config` 可靠（实测 `set_config` 写完开关仍显示 off，改用 `switch.turn_on` 才变 on）
+- 起始页改成 IP 后，平板上要**重新登录一次 HA**：登录态按来源地址区分，`homeassistant.local` 和 IP 是两个来源
+- Fully 移动侦测是 PLUS 功能，未授权能用但带水印
 
 ## 七、已知问题
 
