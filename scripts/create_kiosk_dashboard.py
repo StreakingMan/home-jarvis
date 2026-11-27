@@ -24,43 +24,54 @@ PHOTO_DIR = "media-source://media_source/local/wallpanel"   # HA「媒体」页�
 # ---------- 友好名称 → 别名(运行时解析为实体 ID) ----------
 # 匹配规则：去掉 * 和多余空格后整串相等。名字取自 HA 实体的 friendly_name。
 NAMES = {
-    "weather":        "Forecast 贪玩兰粤",
-    "wall_t":         "植物墙温湿度计 温湿度传感器 温度",
-    "wall_h":         "植物墙温湿度计 温湿度传感器 湿度",
-    "bird_t":         "鸟笼温湿度计 温湿度传感器 温度",
-    "bird_h":         "鸟笼温湿度计 温湿度传感器 湿度",
-    "pm25":           "米家空气净化器 4 Lite 环境参数 PM2.5",
-    "aq":             "米家空气净化器 4 Lite 环境参数 空气质量状态",
-    # 猫
-    "odq_w":  "哦多茄 上次称重",  "odq_d":  "哦多茄 上次使用日期",  "odq_t":  "哦多茄 上次使用时长",  "odq_u":  "哦多茄 上次使用于",
-    "dm_w":   "雕猫 上次称重",    "dm_d":   "雕猫 上次使用日期",    "dm_t":   "雕猫 上次使用时长",    "dm_u":   "雕猫 上次使用于",
-    "mm_w":   "妹妹 上次称重",    "mm_d":   "妹妹 上次使用日期",    "mm_t":   "妹妹 上次使用时长",    "mm_u":   "妹妹 上次使用于",
-    # 猫厕所
-    "max_state":   "全自动猫厕所MAX 状态",
-    "max_busy":    "全自动猫厕所MAX 宠物如厕中",
-    "max_litter":  "全自动猫厕所MAX 猫砂等级",
-    "max_sand":    "全自动猫厕所MAX 猫砂缺少",
-    "max_bin":     "全自动猫厕所MAX 垃圾箱已满",
-    "max_n50":     "全自动猫厕所MAX 除臭小方N50剩余天数",
-    "max_scoop":   "全自动猫厕所MAX 清理",
-    "max_deo":     "全自动猫厕所MAX 除臭",
-    "pro_state":   "全自动猫厕所 MAX PRO 2 状态",
-    "pro_busy":    "全自动猫厕所 MAX PRO 2 宠物如厕中",
-    "pro_litter":  "全自动猫厕所 MAX PRO 2 猫砂等级",
-    "pro_bin":     "全自动猫厕所 MAX PRO 2 垃圾箱已满",
-    "pro_n50":     "全自动猫厕所 MAX PRO 2 除臭小方N50剩余天数",
-    "pro_scoop":   "全自动猫厕所 MAX PRO 2 清理",
-    # 喂食 / 饮水
-    "f1_food":     "米家智能宠物喂食器 宠物喂食机 宠物粮剩余量",
-    "f1_dry":      "米家智能宠物喂食器 干燥剂 干燥剂剩余时间",
-    "f2_food":     "米家智能宠物喂食器2 宠物喂食器 宠物粮剩余量",
-    "f2_bowl":     "米家智能宠物喂食器2 宠物喂食器 实时食盆余粮克数",
-    "f2_dry":      "米家智能宠物喂食器2 干燥剂 干燥剂剩余量",
-    "fw_filter":   "米家无线智能宠物饮水机 滤芯 滤芯剩余寿命",
-    "fw_batt":     "米家无线智能宠物饮水机 电池 电池电量",
-    "fw_times":    "米家无线智能宠物饮水机 宠物饮水机 当天出水次数",
+    "weather":  "Forecast 贪玩兰粤",
+    "bird_t":   "鸟笼温湿度计 温湿度传感器 温度",
+    "bird_h":   "鸟笼温湿度计 温湿度传感器 湿度",
+    "todo":     "留言板",
+    # 猫：头像取自 Petkit「上次使用日期」实体的 entity_picture；称重缺失时退回档案体重
+    **{f"{k}_{f}": f"{n} {label}" for k, n in (("odq", "哦多茄"), ("dm", "雕猫"), ("mm", "妹妹"))
+       for f, label in (("w", "上次称重"), ("d", "上次使用日期"), ("pw", "重量"))},
+    **{f"{k}_{f}": f"{n}{label}" for k, n in (("odq", "哦多茄"), ("dm", "雕猫"), ("mm", "妹妹"))
+       for f, label in (("cnt", "今日如厕"), ("last", "上次如厕"))},
+    # 喂食 / 饮水 / 猫砂 / 集便仓
+    "f1_food":   "米家智能宠物喂食器 宠物喂食机 宠物粮剩余量",
+    "f2_food":   "米家智能宠物喂食器2 宠物喂食器 宠物粮剩余量",
+    "f2_bowl":   "米家智能宠物喂食器2 宠物喂食器 实时食盆余粮克数",
+    "fw_times":  "米家无线智能宠物饮水机 宠物饮水机 当天出水次数",
+    "max_litter": "全自动猫厕所MAX 猫砂等级",
+    "pro_litter": "全自动猫厕所 MAX PRO 2 猫砂等级",
+    "max_bin":   "全自动猫厕所MAX 垃圾箱已满",
+    "pro_bin":   "全自动猫厕所 MAX PRO 2 垃圾箱已满",
+    "max_clean": "MAX集便仓上次清理",
+    "pro_clean": "PRO 2集便仓上次清理",
 }
-DOMAIN_HINT = {"weather": "weather."}   # 同名实体按域消歧
+DOMAIN_HINT = {"weather": "weather.", "todo": "todo.", "odq_pw": "number.", "dm_pw": "number.", "mm_pw": "number."}
+
+# 耗材：(友好名称, 显示名, 类型)。类型 pct=百分比 / days=剩余天数(30 天算满) / enum=余量正常|余量低。
+# 解析不到的条目跳过（设备换了不至于整块报错）；离线的排到列表末尾。
+CONSUMABLES = [
+    ("全自动猫厕所MAX 除臭小方N50剩余天数", "MAX 除臭小方", "days"),
+    ("全自动猫厕所 MAX PRO 2 除臭小方N50剩余天数", "PRO2 除臭小方", "days"),
+    ("全自动猫厕所 MAX PRO 2 净味小方N60剩余天数", "PRO2 净味小方", "days"),
+    ("米家智能宠物喂食器 干燥剂 干燥剂剩余时间", "喂食器干燥剂", "days"),
+    ("米家智能宠物喂食器2 干燥剂 干燥剂剩余量", "喂食器2 干燥剂", "pct"),
+    ("米家无线智能宠物饮水机 滤芯 滤芯剩余寿命", "饮水机滤芯", "pct"),
+    ("米家无线智能宠物饮水机 电池 电池电量", "饮水机电池", "pct"),
+    ("米家空调 自然风Pro 1.5匹 超一级能效 驱蚊滤芯 滤芯剩余寿命", "空调驱蚊滤芯", "pct"),
+    ("米家空调 自然风Pro 1.5匹 超一级能效 MIFD滤芯 滤芯剩余寿命", "空调 MIFD 滤芯", "pct"),
+    ("米家空气净化器 4 Lite 滤芯 滤芯剩余寿命", "空净滤芯", "pct"),
+    ("猪笼草缸 物理滤材 滤芯剩余寿命", "鱼缸物理滤材", "pct"),
+    ("猪笼草缸 生化滤材 滤芯剩余寿命", "鱼缸生化滤材", "pct"),
+    ("米家洗衣机 分区洗 洗烘15kg 清洁剂管理 清洁剂剩余量", "洗衣液", "enum"),
+    ("米家洗衣机 分区洗 洗烘15kg 柔顺剂管理 柔顺剂剩余量", "柔顺剂", "enum"),
+    ("米家洗衣机 分区洗 洗烘15kg 专用剂管理 专用剂剩余量", "洗衣专用剂", "enum"),
+    ("米家全能扫拖机器人M30 Pro 拖布 拖布剩余寿命", "扫拖拖布", "pct"),
+    ("米家全能扫拖机器人M30 Pro 主刷 清扫刷剩余寿命", "扫拖主刷", "pct"),
+    ("米家全能扫拖机器人M30 Pro 边刷 清扫刷剩余寿命", "扫拖边刷", "pct"),
+    ("米家全能扫拖机器人M30 Pro 滤芯 滤芯剩余寿命", "扫拖滤芯", "pct"),
+    ("米家全能扫拖机器人M30 Pro 清洁剂管理 清洁剂剩余量", "扫拖清洁剂", "pct"),
+    ("米家全能扫拖机器人M30 Pro 集尘袋 除尘袋剩余寿命", "扫拖集尘袋", "pct"),
+]
 
 
 def norm(s):
@@ -82,6 +93,8 @@ def resolve(states):
             out[key] = ids[0]
     if missing:
         sys.exit("实体解析失败(改 NAMES):\n  " + "\n  ".join(missing))
+    out["_cons"] = [(by_name[norm(n)][0], label, kind) for n, label, kind in CONSUMABLES
+                    if len(by_name.get(norm(n), [])) == 1]
     return out
 
 
@@ -140,27 +153,6 @@ def build(E):
     def s(k):  # 模板里的 states('...')
         return f"states('{E[k]}')"
 
-    def tile(k, name, **kw):
-        c = {"type": "tile", "entity": E[k], "name": name, "vertical": False,
-             "grid_options": {"columns": 6, "rows": 1}}
-        c.update(kw)
-        return c
-
-    def press(k, name, icon, color):
-        return {"type": "tile", "entity": E[k], "name": name, "icon": icon, "color": color,
-                "show_entity_picture": False, "hide_state": True, "vertical": False,
-                "grid_options": {"columns": 6, "rows": 1},
-                "tap_action": {"action": "perform-action", "perform_action": "button.press",
-                               "target": {"entity_id": E[k]},
-                               "confirmation": {"text": f"确定执行「{name}」？"}}}
-
-    def food(k, name):  # 粮桶余量原值是 Normal/Low/Empty，翻成中文
-        return {"type": "custom:mushroom-template-card", "entity": E[k], "primary": name,
-                "secondary": "{{ {'Normal':'粮充足','Low':'粮不多','Empty':'粮桶空','unavailable':'离线','unknown':'—'}.get(" + s(k) + ", " + s(k) + ") }}",
-                "icon": "mdi:food-drumstick",
-                "icon_color": "{{ 'red' if " + s(k) + " == 'Empty' else 'amber' if " + s(k) + " == 'Low' else 'orange' }}",
-                "tap_action": {"action": "more-info"}, "grid_options": {"columns": 6, "rows": 1}}
-
     # iOS 锁屏式时钟：日期小字在上，时间超大细体
     clock_md = ("<center>\n\n### {{ now().month }}月{{ now().day }}日 "
                 "{{ ['星期一','星期二','星期三','星期四','星期五','星期六','星期日'][now().weekday()] }}\n\n"
@@ -176,54 +168,128 @@ def build(E):
         "border: 1px solid rgba(255,255,255,0.35); border-radius: 26px; "
         "box-shadow: inset 0 1px 0 rgba(255,255,255,0.45), 0 10px 30px rgba(20,40,100,0.18); "
         "--primary-text-color: #fff; --secondary-text-color: rgba(255,255,255,0.8); color: #fff; } "
-        ".temp { font-size: 64px !important; font-weight: 200 !important; } "
+        "ha-card { padding: 4px 0; } .content { padding: 12px 16px 0; } "
+        ".temp { font-size: 56px !important; font-weight: 200 !important; } "
         ".state { font-size: 20px !important; font-weight: 600 !important; } "
         ".forecast { display: none !important; }")}
 
-    def cat(icon, name, p):
-        return {
-            "type": "custom:mushroom-template-card",
-            "icon": icon, "icon_color": "pink",
-            "primary": name + " · {% set w = " + s(p + "_w") + " %}{{ w ~ ' kg' if w|lower not in " + BAD + " else '体重 —' }}",
-            "secondary": ("{% set d = " + s(p + "_d") + " %}{% set t = " + s(p + "_t") + " %}"
-                          "最近如厕 {{ d[5:16] if d|lower not in " + BAD + " else '—' }}"
-                          "{{ ' · ' ~ t ~ ' 秒' if t|lower not in " + BAD + " else '' }}"),
-            "multiline_secondary": True,
-            "grid_options": {"columns": 12, "rows": 1},
-        }
+    # 「多久以前」：input_datetime 初值是当天 00:00:00，视为暂无记录
+    def ago(k, suffix=""):
+        return ("{% set t = " + s(k) + " %}{% if t|lower in " + BAD + " or t[-8:] == '00:00:00' %}暂无记录{% else %}"
+                "{% set m = ((now() - (t|as_datetime|as_local)).total_seconds() / 60)|int %}"
+                "{{ '刚刚' if m < 1 else (m ~ ' 分钟前') if m < 60 else ((m // 60) ~ ' 小时前') if m < 1440 "
+                "else ((m // 1440) ~ ' 天前') }}" + suffix + "{% endif %}")
 
-    def low(k, n):  # 数值 <= n
-        return f"{s(k)}|int(999) <= {n}"
+    def mtc(**kw):   # mushroom 模板卡，默认半宽
+        c = {"type": "custom:mushroom-template-card", "grid_options": {"columns": 6, "rows": 1}}
+        c.update(kw)
+        return c
 
-    alerts = [
-        (f"is_state('{E['max_sand']}','on')", "'🟠 MAX 缺猫砂'"),
-        (low("max_litter", 20), f"'🟠 MAX 猫砂 ' ~ {s('max_litter')} ~ '%'"),
-        (low("pro_litter", 20), f"'🔴 PRO 2 猫砂 ' ~ {s('pro_litter')} ~ '%'"),
-        (low("max_n50", 3), f"'🟡 MAX 除臭剂剩 ' ~ {s('max_n50')} ~ ' 天'"),
-        (low("pro_n50", 3), f"'🟡 PRO 2 除臭剂剩 ' ~ {s('pro_n50')} ~ ' 天'"),
-        (f"is_state('{E['max_bin']}','on')", "'🗑 MAX 集便箱满'"),
-        (f"is_state('{E['pro_bin']}','on')", "'🗑 PRO 2 集便箱满'"),
-        (f"is_state('{E['f1_food']}','Empty')", "'🍚 喂食器粮桶空'"),
-        (f"is_state('{E['f2_food']}','Empty')", "'🍚 喂食器2 粮桶空'"),
-        (low("f1_dry", 1), "'💊 喂食器干燥剂需换'"),
-        (low("f2_dry", 10), "'💊 喂食器2 干燥剂需换'"),
-        (low("fw_filter", 20), f"'💧 饮水机滤芯 ' ~ {s('fw_filter')} ~ '%'"),
-        (low("fw_batt", 30), f"'🔋 饮水机电量 ' ~ {s('fw_batt')} ~ '%'"),
+    # ── 宠物：头像 + 体重 + 今日如厕次数 + 上次时间（竖排，头像放大）──
+    def cat(name, p):
+        w = ("{% set w = " + s(p + "_w") + " %}{% set w = w if w|lower not in " + BAD + " else " + s(p + "_pw") + " %}"
+             "{{ (w|float(0))|round(1) }} kg")
+        return mtc(
+            picture="{{ state_attr('" + E[p + "_d"] + "', 'entity_picture') }}",
+            primary=name,
+            secondary=w + " · 💩 {{ " + s(p + "_cnt") + " }} 次\n上次 " + ago(p + "_last"),
+            multiline_secondary=True, tap_action={"action": "none"},
+            grid_options={"columns": 6, "rows": 2},
+            card_mod={"style": "ha-card { " + GLASS_CSS + " --icon-size: 56px; justify-content: center; }"})
+
+    pets = [
+        cat("哦多茄", "odq"), cat("雕猫", "dm"), cat("妹妹", "mm"),
+        mtc(icon="mdi:bird", icon_color="green", primary="鹦鹉",
+            secondary="🌡 {{ " + s("bird_t") + " }}° · 💧 {{ " + s("bird_h") + "|float(0)|round(0) }}%\n鸟笼温湿度",
+            multiline_secondary=True, tap_action={"action": "none"},
+            grid_options={"columns": 6, "rows": 2},
+            card_mod={"style": "ha-card { " + GLASS_CSS + " --icon-size: 56px; justify-content: center; }"}),
     ]
-    alert_md = "{% set a = [] %}\n" + "\n".join(
-        "{% if " + cond + " %}{% set a = a + [" + text + "] %}{% endif %}" for cond, text in alerts
-    ) + "\n{% if a %}{{ a | join('\\n\\n') }}{% else %}✅ 猫咪用品都充足{% endif %}"
 
-    env_md = ("**室外** {{ state_attr('" + E["weather"] + "','temperature') }}°C　"  # 空调的室外温度关机时不更新，不用
-              "**PM2.5** {% set p = " + s("pm25") + " %}{{ p if p|lower not in " + BAD + " else '—' }}"
-              "{% set q = " + s("aq") + " %}{{ ' (' ~ q ~ ')' if q|lower not in " + BAD + " else '' }}")
+    # ── 喂食与如厕：图标颜色即状态 ──
+    food_txt = "{{ {'Normal':'粮充足','Low':'粮不多','Empty':'粮桶空','unavailable':'离线'}.get(%s, %s) }}"
+    food_col = "{{ 'red' if %s == 'Empty' else 'amber' if %s == 'Low' else 'grey' if %s == 'unavailable' else 'green' }}"
+    litter_col = lambda k: ("{% set v = " + s(k) + "|int(-1) %}"
+                            "{{ 'grey' if v < 0 else 'red' if v <= 20 else 'amber' if v <= 40 else 'green' }}")
+
+    def bin_card(name, cl, full):
+        return mtc(icon="mdi:delete-empty", primary=name,
+                   icon_color="{{ 'red' if is_state('" + E[full] + "','on') else 'blue' }}",
+                   secondary="{{ '已满，待清理' if is_state('" + E[full] + "','on') else '' }}"
+                             "{% if not is_state('" + E[full] + "','on') %}" + ago(cl, " 清理") + "{% endif %}",
+                   # 自动识别不准时，清完点一下记录
+                   tap_action={"action": "perform-action", "perform_action": "input_datetime.set_datetime",
+                               "target": {"entity_id": E[cl]}, "data": {"timestamp": "{{ now().timestamp() }}"},
+                               "confirmation": {"text": f"记录「{name}」刚刚清理过？"}})
+
+    feeding = [
+        mtc(icon="mdi:food-drumstick", primary="喂食器",
+            icon_color=food_col % ((s("f1_food"),) * 3), secondary=food_txt % (s("f1_food"), s("f1_food")),
+            tap_action={"action": "none"}),
+        mtc(icon="mdi:bowl-mix", primary="喂食器 2",
+            icon_color=food_col % ((s("f2_food"),) * 3),
+            secondary=food_txt % (s("f2_food"), s("f2_food")) + " · 碗里 {{ " + s("f2_bowl") + " }}g",
+            tap_action={"action": "none"}),
+        mtc(icon="mdi:water", icon_color="blue", primary="饮水机",
+            secondary="今日出水 {{ " + s("fw_times") + " }} 次", tap_action={"action": "none"}),
+        mtc(icon="mdi:emoticon-poop", icon_color="brown", primary="今日如厕",
+            secondary="共 {{ " + " + ".join(s(p + "_cnt") + "|int(0)" for p in ("odq", "dm", "mm")) + " }} 次",
+            tap_action={"action": "none"}),
+        mtc(icon="mdi:grain", primary="MAX 猫砂", icon_color=litter_col("max_litter"),
+            secondary="{{ " + s("max_litter") + " }}%", tap_action={"action": "none"}),
+        mtc(icon="mdi:grain", primary="PRO 2 猫砂", icon_color=litter_col("pro_litter"),
+            secondary="{{ " + s("pro_litter") + " }}%", tap_action={"action": "none"}),
+        bin_card("MAX 集便仓", "max_clean", "max_bin"),
+        bin_card("PRO 2 集便仓", "pro_clean", "pro_bin"),
+    ]
+
+    # ── 耗材：饼图图标 = 余量，按余量升序（最缺的在最上），低电量电池自动并入 ──
+    items = ", ".join("('%s','%s','%s')" % (eid, label, kind) for eid, label, kind in E["_cons"])
+    cons_md = (
+        "{% set ns = namespace(rows=[], off=[]) %}"
+        "{% for e, label, kind in [" + items + "] %}"
+        "{% set v = states(e) %}"
+        "{% if v|lower in " + BAD + " %}{% set ns.off = ns.off + [label] %}{% continue %}"
+        "{% elif kind == 'enum' %}{% set p = 15 if '低' in v else 100 %}{% set txt = '偏低' if '低' in v else '充足' %}"
+        "{% elif kind == 'days' %}{% set p = [[v|float(0) / 30 * 100, 0]|max, 100]|min %}{% set txt = (v|int(0)) ~ ' 天' %}"
+        "{% else %}{% set p = [[v|float(0), 0]|max, 100]|min %}{% set txt = (v|float(0))|round(0)|int ~ '%' %}{% endif %}"
+        "{% set ns.rows = ns.rows + [{'p': p, 'l': label, 't': txt, 'bat': 0}] %}"   # 前端按 strict 渲染，字段要齐
+        "{% endfor %}"
+        "{% for b in states.sensor|selectattr('attributes.device_class','defined')|selectattr('attributes.device_class','eq','battery')"
+        "|rejectattr('state','in'," + BAD + ") %}"
+        "{% if b.state|float(100) < 20 %}{% set ns.rows = ns.rows + [{'p': b.state|float(0), "
+        "'l': b.name|replace(' 电池 电池电量','')|replace(' 电量 电池电量','')|replace('  ',' ')|truncate(10, true, '…'), "
+        "'t': (b.state|int) ~ '%', 'bat': 1}] %}{% endif %}{% endfor %}"
+        "| | | |\n|:-:|:--|--:|\n"
+        "{% for r in ns.rows|sort(attribute='p') %}"
+        "{% set n = 0 if r.p == 999 else ((r.p / 12.5)|round(0, 'ceil'))|int %}"
+        "| <ha-icon icon=\"{{ 'mdi:help-circle-outline' if r.p == 999 else 'mdi:battery-alert-variant-outline' if r.bat "
+        "else 'mdi:circle-outline' if n == 0 else 'mdi:circle-slice-' ~ n }}\"></ha-icon> | {{ r.l }} | {{ r.t }} |\n"
+        "{% endfor %}"
+        "{% if ns.off %}| <ha-icon icon=\"mdi:wifi-off\"></ha-icon> | 离线 {{ ns.off|length }} 项 | |\n{% endif %}")
+    cons_mod = {"style": {
+        ".": "ha-card { " + GLASS_CSS + " padding: 4px 12px; }",
+        "ha-markdown$": (
+            "table { width: 100%; border-collapse: collapse; } thead { display: none; } "
+            "table, tr, td, th { border: none !important; } "
+            "td { padding: 3px 4px; font-size: 15px; border-bottom: 1px solid rgba(255,255,255,0.35) !important; } "
+            "tr:last-child td { border-bottom: none; } td:nth-child(3) { opacity: .75; font-variant-numeric: tabular-nums; } "
+            "ha-icon { --mdc-icon-size: 22px; color: #34c759; } "
+            "ha-icon[icon$='slice-1'], ha-icon[icon$='slice-2'], ha-icon[icon$='circle-outline'], "
+            "ha-icon[icon*='battery-alert'] { color: #ff3b30; } "
+            "ha-icon[icon$='slice-3'], ha-icon[icon$='slice-4'] { color: #ff9500; } "
+            "ha-icon[icon*='wifi-off'] { color: #8e8e93; }")}}
+
+    todo_mod = {"style": "ha-card { " + GLASS_CSS + " }"}
+
+    head = lambda text, icon: {"type": "heading", "heading": text, "heading_style": "title", "icon": icon}
 
     view = {
         "title": "客厅", "path": "home", "icon": "mdi:tablet-dashboard",
         "type": "sections", "max_columns": 3, "dense_section_placement": True,
         "background": GLASS_BG,
         "sections": [
-            # ── 列 1：此刻 + 环境天气 ──
+            # ── 列 1：此刻 —— 时钟 / 今日天气 / 留言板（唯一可交互：点一下勾掉）──
             {"type": "grid", "cards": [
                 {"type": "markdown", "content": clock_md, "text_only": True, "card_mod": clock_mod,
                  "grid_options": {"columns": "full"}},
@@ -231,38 +297,18 @@ def build(E):
                  "name": "贪玩兰粤",
                  # 保留预报数据才有「今日最高/最低」那行；五日预报本身用 CSS 隐藏
                  "show_current": True, "show_forecast": True, "card_mod": weather_mod,
-                 "grid_options": {"columns": "full"}},
-                {"type": "heading", "heading": "环境", "heading_style": "subtitle", "icon": "mdi:thermometer"},
-                {"type": "markdown", "content": env_md, "text_only": True, "grid_options": {"columns": "full"}},
-                tile("wall_t", "植物墙", icon="mdi:sprout", color="green"),
-                tile("wall_h", "植物墙湿度", icon="mdi:water-percent", color="light-blue"),
-                tile("bird_t", "鸟笼", icon="mdi:bird", color="amber"),
-                tile("bird_h", "鸟笼湿度", icon="mdi:water-percent", color="light-blue"),
+                 "grid_options": {"columns": "full", "rows": 2}},
+                head("留言板", "mdi:message-text-outline"),
+                {"type": "todo-list", "entity": E["todo"], "hide_completed": True, "hide_create": True,
+                 "card_mod": todo_mod, "grid_options": {"columns": "full"}},
             ]},
-            # ── 列 2：三只猫 + 提醒 + 喂食饮水 ──
+            # ── 列 2：宠物 + 喂食与如厕 ──
+            {"type": "grid", "cards": [head("宠物", "mdi:paw"), *pets,
+                                       head("喂食与如厕", "mdi:bowl-mix-outline"), *feeding]},
+            # ── 列 3：耗材 ──
             {"type": "grid", "cards": [
-                {"type": "heading", "heading": "猫咪", "heading_style": "title", "icon": "mdi:cat"},
-                cat("mdi:cat", "哦多茄", "odq"),
-                cat("mdi:cat", "雕猫", "dm"),
-                cat("mdi:cat", "妹妹", "mm"),
-                {"type": "heading", "heading": "提醒", "heading_style": "subtitle", "icon": "mdi:bell-outline"},
-                {"type": "markdown", "content": alert_md, "grid_options": {"columns": "full"}},
-                {"type": "heading", "heading": "喂食 · 饮水", "heading_style": "subtitle", "icon": "mdi:bowl-mix"},
-                food("f1_food", "喂食器"),
-                food("f2_food", "喂食器2"),
-                tile("f2_bowl", "食盆余粮", icon="mdi:bowl", color="deep-orange"),
-                tile("fw_times", "今日出水", icon="mdi:water", color="blue"),
-            ]},
-            # ── 列 3：猫厕所 ──
-            {"type": "grid", "cards": [
-                {"type": "heading", "heading": "猫厕所", "heading_style": "title", "icon": "mdi:litter-box"},
-                tile("max_state", "MAX", icon="mdi:robot", color="indigo"),
-                tile("max_litter", "MAX 猫砂", icon="mdi:grain", color="brown"),
-                press("max_scoop", "MAX 铲屎", "mdi:shovel", "orange"),
-                press("max_deo", "MAX 除臭", "mdi:spray", "cyan"),
-                tile("pro_state", "PRO 2", icon="mdi:robot", color="indigo"),
-                tile("pro_litter", "PRO 2 猫砂", icon="mdi:grain", color="brown"),
-                press("pro_scoop", "PRO 2 铲屎", "mdi:shovel", "orange"),
+                head("耗材", "mdi:package-variant-closed"),
+                {"type": "markdown", "content": cons_md, "card_mod": cons_mod, "grid_options": {"columns": "full"}},
             ]},
         ],
     }
