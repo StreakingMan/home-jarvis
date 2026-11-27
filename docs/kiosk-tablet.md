@@ -1,0 +1,104 @@
+# 客厅中控屏（Redmi 平板 + Fully Kiosk + WallPanel）
+
+蓝图第 11 节是方案层，这里是本宅落地实录：仪表板怎么建、Fully 怎么设、HA 怎么接、三态屏幕怎么联动。
+
+## 一、定位与内容
+
+- **位置**：客厅/餐厅，横屏
+- **主屏只放两类**：猫咪（三猫体重/如厕、耗材提醒、喂食饮水、双猫厕所 + PRO 2 摄像头）和环境天气。灯光/空调**故意不放**——这些交给语音和自动化，屏幕只管「瞄一眼」和猫厕所这种必须看着按的操作
+- **闲置当相框**：HA 侧 WallPanel，不用 Fully 自带屏保
+
+仪表板：`/zhong-kong-ping`（侧边栏「中控屏」），sections 视图 `max_columns: 3`，三列对应 1280×800 左右的平板横屏 CSS 视口：
+
+| 列 | 内容 |
+|---|---|
+| 1 | 大时钟 + 日期、天气预报（日）、室外温度/PM2.5、植物墙与鸟笼温湿度 |
+| 2 | 三只猫（mushroom 模板卡：体重 · 最近如厕 · 时长）、耗材提醒（只列需处理项）、喂食器/食盆余粮/今日出水 |
+| 3 | 双猫厕所状态、猫砂余量、铲屎/除臭按钮（带二次确认）、PRO 2 实时画面 |
+
+## 二、建仪表板：`scripts/create_kiosk_dashboard.py`
+
+延续第 02 节「WebSocket 建仪表板、免 SSH 免重启」的做法，多了一个改进：**脚本里不写任何实体 ID**。
+
+- 运行时拉 `get_states`，按友好名称（去掉 `*` 和多余空格后整串比对）解析出真实 ID，再拼 Lovelace 配置；解析不到或撞名直接报错退出，不会静默生成坏卡片
+- 好处一：脚本能原样进公开仓库，不用另做假名化
+- 好处二：**集成升降级导致的 ID 漂移免疫**。Petkit 从 1.29.0 回退到 1.27.0 后，雕猫的称重实体从 `diao_mao_*` 变成了 `ke_ting_diao_mao_*`，旧仪表板里写死 ID 的卡片就此显示「实体不可用」；按名字解析的这份不受影响
+- 幂等：仪表板、屏保辅助开关已存在就跳过创建，只覆盖配置。改布局 = 改脚本再跑一遍；`--dry-run` 只打印配置
+
+几个取舍：
+
+- **室外温度取天气实体**，不取空调的「室外环境温度」——空调关机时那个值停在上次开机，实测比天气高 17°C
+- 按钮卡用 `perform-action: button.press` + `confirmation`，平板挂在公共区域，防路过误触铲屎
+- 模板卡对 `unknown/unavailable` 一律显示 `—`，不把英文状态值露给家人
+
+## 三、WallPanel 相框
+
+- HACS 前端插件 `j-a-n/lovelace-wallpanel`（本宅 4.68.1），装上后 HACS 自动注册 Lovelace 资源
+- 配置写在**仪表板配置顶层的 `wallpanel:` 键**里，只对这块仪表板生效，别的仪表板不受影响
+- 关键项：`idle_time: 120`（无操作 2 分钟进相框）、`display_time: 20`、`hide_toolbar/hide_sidebar: true`（替代 kiosk-mode 插件，少装一个）、`fullscreen: false`（全屏交给 Fully）、屏保上叠一张时钟 + 气温卡并让它慢速漂移
+- **图源**：`media-source://media_source/local/wallpanel`，即 HA「媒体 → My media → wallpanel」文件夹。往里传照片即上墙，随机顺序
+- **建文件夹不用 SSH**：`/api/media_source/local_source/upload` 上传到不存在的目录时会自动建目录（实测），之后用 WS `media_source/local_source/remove` 删掉占位文件即可
+- `screensaver_entity: input_boolean.zhong_kong_ping_ping_bao`（辅助开关「中控屏屏保」）：屏保运行时为 on。自动化把它置 on 能强制进相框，置 off 能唤回仪表板
+- 桌面端编辑这块仪表板时，地址后加 `?wp_enabled=false` 临时关掉 WallPanel（工具栏才会出来）
+
+## 四、Fully Kiosk 设置清单
+
+在平板上从右边缘向左滑（或连点左上角）进 Fully 设置。带 ★ 的是 PLUS 功能。
+
+**起始页**
+
+- Web Content Settings → Start URL：`http://<HA 固定 IP>/zhong-kong-ping/home`
+  - 用固定 IP 不用 `homeassistant.local`：安卓 WebView 对 mDNS 的 `.local` 解析不稳，偶发打不开就是白屏。固定 IP 见路由器 DHCP 保留，不入库
+- Web Browsing Settings：打开 Autoplay Videos（摄像头流要用）
+- 首次打开会进 HA 登录页：建议在 HA 里建一个**非管理员**账号专给中控屏用，勾「保持登录状态」。密码由人在平板上输入
+
+**外观与锁定**
+
+- Toolbars & Appearance：关地址栏、关操作栏；Hide Status Bar / Hide Navigation Bar 打开
+- Device Management → Screen Orientation：Landscape
+- ★ Kiosk Mode：Enable Kiosk Mode，设退出 PIN；Disable Other Apps 按需
+
+**屏幕与电源**
+
+- Device Management → Keep Screen On：开（亮灭交给 HA 自动化，不让系统超时熄屏）
+- Screensaver Timer：**0（关）**——相框由 WallPanel 做，两个屏保同时开会互相打架
+- Screen Off Timer：0（关）——同上，由 HA 控制
+- Launch on Boot：开；停电重启后自己回到中控屏
+- 如果 HA 远程关屏没反应：给 Fully 开「设备管理器」权限（Fully 在需要时会弹窗申请），这是安卓上程序化息屏的前提（未实测，接入后验证）
+
+**移动检测（可选）**
+
+- ★ Motion Detection：可开 Visual Motion Detection（前置摄像头）+ Turn Screen On on Motion，作为人在传感器之外的兜底
+- 本宅首选客厅的小米人在传感器 Pro（毫米波，不用摄像头），所以这项默认不开
+
+**HyperOS / MIUI 专属**
+
+- 应用信息 → 省电策略：无限制；自启动：允许；最近任务里给 Fully 上锁。否则系统会在后台杀掉 Fully，屏幕停在桌面
+
+**远程管理（接 HA 用）**
+
+- ★ Remote Administration：Enable Remote Admin；Remote Admin Password 自设；Remote Admin from Local Network 开
+- 端口默认 2323
+
+## 五、接入 HA 的 Fully Kiosk Browser 集成
+
+设置 → 设备与服务 → 添加集成 → Fully Kiosk Browser：主机填平板 IP，端口 2323，密码填上一步的 Remote Admin 密码（由人在 HA 界面里填），不勾 SSL。
+
+接入后平板成为一个设备，常用实体：屏幕开关（`switch` / `light` 形式的屏幕与亮度）、屏保开关、电量、充电状态、前台应用、`media_player`（可播 URL，第 11 节「嘴」的那条路）、加载起始页等按钮。
+
+## 六、三态联动
+
+| 状态 | 判定 | 屏幕 |
+|---|---|---|
+| 有人在跟前操作 | 触摸 | 中控仪表板 |
+| 客厅有人、没碰平板 | 人在传感器 on，2 分钟无操作 | WallPanel 相框（WallPanel 自己处理，不需要自动化） |
+| 客厅没人 / 深夜 | 人在传感器 off 持续 10 分钟，或 23:30 后 | Fully 关屏 |
+
+需要的自动化只有两条：「客厅有人 → 开屏」「客厅无人 10 分钟或进入深夜 → 关屏」。实体按名称在 HA 里检索：「小米人在传感器Pro 传感器整体状态 有人无人状态」和 Fully 集成生成的屏幕实体。
+
+前提：人在传感器 Pro 的「雷达开启关闭」开关需为开，否则有人无人状态一直是 off，屏幕会被一直关掉。
+
+## 七、已知问题
+
+- Petkit 回退到 1.27.0 后，三猫的「上次使用日期」都是 Unknown，哦多茄和雕猫的称重/时长不可用，所以猫卡片目前大多显示 `—`。这是集成侧的问题，仪表板不用改，集成修好后会自动显示数据
+- 主仪表板「贪玩兰粤」里写死的雕猫实体 ID 已经漂移，需要单独修

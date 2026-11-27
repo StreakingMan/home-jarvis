@@ -49,6 +49,7 @@
 - `scripts/run_eval.py` + `scripts/eval_cases.yaml` — **语音评测集**（20 条，每条跑 3 遍报通过率）。改提示词前后各跑一次看回归
 - `scripts/eval_kws.py` — **唤醒词评测**（168 正 / 616 对抗样本，扫 threshold × score）。换唤醒词或调旋钮前后各跑一次；`scripts/smoke_kws.py` 是不依赖麦克风的端到端冒烟测试
 - `docs/model-tuning.md` — **模型调优决策**（提示词 vs 微调 vs 评测集：什么时候该动哪个杠杆）
+- `docs/kiosk-tablet.md` — **客厅中控屏落地**（Redmi 平板 + Fully + WallPanel；`scripts/create_kiosk_dashboard.py` 按友好名称解析实体，不写死 ID）
 - `docs/exposure-policy.md` — **实体暴露策略**（该不该暴露给 LLM 的判定规则，含官方默认逻辑与 8 条补充规则）
 - `docs/related-work.md` — **相关研究对照**（结论 vs 官方/社区/学术；含三处设计警告与可落地增量清单）
 - `docs/progress.md` — **进展时间线**（约定：日期只出现在这个文件；知识按模块沉淀到各文档，不用日期组织）

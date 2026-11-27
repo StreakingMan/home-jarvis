@@ -359,7 +359,9 @@ HA 原生 hold 得住「神经系统」（反射/对话/主动播报），hold �
 | 来人亮屏 | ✅ 人在传感器 Pro → 自动化 | ⚠️ 常亮低亮度+快捷指令桥接，链路脆 |
 | 语音卫星 | ⚠️ ViewAssist 类方案可合体 | ❌ 不可能 |
 
-**决策**：闲置 iPad 先上岗（Kiosker + browser_mod，七成体验零成本）验证需求；确认刚需后换百元级安卓平板上 Fully 全家桶。注意 HA 官方 Fully 集成依赖 Remote Admin + REST API，二者都是 PLUS 功能——按本方案用基本等于必须买授权；未授权也能用，只是带水印，可先试后买。终局：**平板当脸和手，旁边立 Voice PE 当耳朵和嘴**，kiosk-mode（HACS）隐藏侧边栏。墙装供电配智能插座做「80% 断充 / 40% 补充」电池保护。
+**落地**：先上的是客厅 Redmi 平板 + Fully（跳过了 iPad 验证这一步），实录见 [`docs/kiosk-tablet.md`](kiosk-tablet.md)。
+
+**原决策**：闲置 iPad 先上岗（Kiosker + browser_mod，七成体验零成本）验证需求；确认刚需后换百元级安卓平板上 Fully 全家桶。注意 HA 官方 Fully 集成依赖 Remote Admin + REST API，二者都是 PLUS 功能——按本方案用基本等于必须买授权；未授权也能用，只是带水印，可先试后买。终局：**平板当脸和手，旁边立 Voice PE 当耳朵和嘴**，kiosk-mode（HACS）隐藏侧边栏。墙装供电配智能插座做「80% 断充 / 40% 补充」电池保护。
 
 ### 安卓终端的「屏+嘴+耳」三合一
 
@@ -396,7 +398,7 @@ Fully Kiosk 对手机与平板无差别适用（Android 5+），旧手机额外�
 - **照片留内网**：图源放 HA/NAS，不用公网图床链接
 - **不影响语音卫星**：屏保期间屏幕是亮的，voice-satellite-card 照样能听唤醒词；只有息屏才失聪
 
-以上为方案层结论，尚未在本宅实测。
+以上为方案层结论。本宅落地版（客厅 Redmi 平板、WallPanel 相框、Fully 设置清单、三态联动）见 [`docs/kiosk-tablet.md`](kiosk-tablet.md)。
 
 ### 闲置触屏小爱的刷机复活线
 

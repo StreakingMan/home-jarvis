@@ -1,0 +1,267 @@
+#!/usr/bin/env python3
+"""客厅中控屏仪表板(平板横屏 + WallPanel 相框)，经 HA WebSocket API 创建/更新。
+
+与 create_dashboard.py 不同，本脚本**不写死任何实体 ID**：运行时拉全量状态，按友好名称
+解析出真实实体 ID 再拼配置。所以脚本可以原样入公开仓库，换一台 HA 只需改 NAMES 里的名字。
+集成升降级导致实体 ID 漂移(例如 Petkit 回退后 diao_mao_* 变成 ke_ting_diao_mao_*)也不受影响。
+
+用法:  python create_kiosk_dashboard.py            # 建/更新仪表板 + 屏保辅助开关
+       python create_kiosk_dashboard.py --dry-run  # 只解析实体并打印配置，不写入
+幂等：仪表板和 input_boolean 已存在则跳过创建，只覆盖 Lovelace 配置。
+"""
+import asyncio, json, os, re, sys
+import websockets
+
+HA_URL = os.environ["HA_URL"].rstrip("/")
+TOKEN = os.environ["HA_TOKEN"]
+WS_URL = HA_URL.replace("http", "ws", 1) + "/api/websocket"
+
+URL_PATH = "zhong-kong-ping"
+TITLE = "中控屏"
+SCREENSAVER_HELPER = "中控屏屏保"           # input_boolean：屏保运行时为 on，自动化可读可写
+PHOTO_DIR = "media-source://media_source/local/wallpanel"   # HA「媒体」页上传到 wallpanel 文件夹
+
+# ---------- 友好名称 → 别名(运行时解析为实体 ID) ----------
+# 匹配规则：去掉 * 和多余空格后整串相等。名字取自 HA 实体的 friendly_name。
+NAMES = {
+    "weather":        "Forecast 贪玩兰粤",
+    "wall_t":         "植物墙温湿度计 温湿度传感器 温度",
+    "wall_h":         "植物墙温湿度计 温湿度传感器 湿度",
+    "bird_t":         "鸟笼温湿度计 温湿度传感器 温度",
+    "bird_h":         "鸟笼温湿度计 温湿度传感器 湿度",
+    "pm25":           "米家空气净化器 4 Lite 环境参数 PM2.5",
+    "aq":             "米家空气净化器 4 Lite 环境参数 空气质量状态",
+    # 猫
+    "odq_w":  "哦多茄 上次称重",  "odq_d":  "哦多茄 上次使用日期",  "odq_t":  "哦多茄 上次使用时长",  "odq_u":  "哦多茄 上次使用于",
+    "dm_w":   "雕猫 上次称重",    "dm_d":   "雕猫 上次使用日期",    "dm_t":   "雕猫 上次使用时长",    "dm_u":   "雕猫 上次使用于",
+    "mm_w":   "妹妹 上次称重",    "mm_d":   "妹妹 上次使用日期",    "mm_t":   "妹妹 上次使用时长",    "mm_u":   "妹妹 上次使用于",
+    # 猫厕所
+    "max_state":   "全自动猫厕所MAX 状态",
+    "max_busy":    "全自动猫厕所MAX 宠物如厕中",
+    "max_litter":  "全自动猫厕所MAX 猫砂等级",
+    "max_sand":    "全自动猫厕所MAX 猫砂缺少",
+    "max_bin":     "全自动猫厕所MAX 垃圾箱已满",
+    "max_n50":     "全自动猫厕所MAX 除臭小方N50剩余天数",
+    "max_scoop":   "全自动猫厕所MAX 清理",
+    "max_deo":     "全自动猫厕所MAX 除臭",
+    "pro_state":   "全自动猫厕所 MAX PRO 2 状态",
+    "pro_busy":    "全自动猫厕所 MAX PRO 2 宠物如厕中",
+    "pro_litter":  "全自动猫厕所 MAX PRO 2 猫砂等级",
+    "pro_bin":     "全自动猫厕所 MAX PRO 2 垃圾箱已满",
+    "pro_n50":     "全自动猫厕所 MAX PRO 2 除臭小方N50剩余天数",
+    "pro_scoop":   "全自动猫厕所 MAX PRO 2 清理",
+    "pro_cam":     "全自动猫厕所 MAX PRO 2",
+    # 喂食 / 饮水
+    "f1_food":     "米家智能宠物喂食器 宠物喂食机 宠物粮剩余量",
+    "f1_dry":      "米家智能宠物喂食器 干燥剂 干燥剂剩余时间",
+    "f2_food":     "米家智能宠物喂食器2 宠物喂食器 宠物粮剩余量",
+    "f2_bowl":     "米家智能宠物喂食器2 宠物喂食器 实时食盆余粮克数",
+    "f2_dry":      "米家智能宠物喂食器2 干燥剂 干燥剂剩余量",
+    "fw_filter":   "米家无线智能宠物饮水机 滤芯 滤芯剩余寿命",
+    "fw_batt":     "米家无线智能宠物饮水机 电池 电池电量",
+    "fw_times":    "米家无线智能宠物饮水机 宠物饮水机 当天出水次数",
+}
+DOMAIN_HINT = {"pro_cam": "camera.", "weather": "weather."}   # 同名实体按域消歧
+
+
+def norm(s):
+    return re.sub(r"\s+", " ", (s or "").replace("*", " ")).strip()
+
+
+def resolve(states):
+    by_name = {}
+    for s in states:
+        by_name.setdefault(norm(s["attributes"].get("friendly_name")), []).append(s["entity_id"])
+    out, missing = {}, []
+    for key, name in NAMES.items():
+        ids = by_name.get(norm(name), [])
+        if key in DOMAIN_HINT:
+            ids = [i for i in ids if i.startswith(DOMAIN_HINT[key])]
+        if len(ids) != 1:
+            missing.append(f"{key}: {name!r} -> {ids or '未找到'}")
+        else:
+            out[key] = ids[0]
+    if missing:
+        sys.exit("实体解析失败(改 NAMES):\n  " + "\n  ".join(missing))
+    return out
+
+
+BAD = "['unknown','unavailable','none','']"
+
+
+def build(E):
+    """E: 别名 -> 真实实体 ID。返回 Lovelace 配置。"""
+    def s(k):  # 模板里的 states('...')
+        return f"states('{E[k]}')"
+
+    def tile(k, name, **kw):
+        c = {"type": "tile", "entity": E[k], "name": name, "vertical": False,
+             "grid_options": {"columns": 6, "rows": 1}}
+        c.update(kw)
+        return c
+
+    def press(k, name, icon, color):
+        return {"type": "tile", "entity": E[k], "name": name, "icon": icon, "color": color,
+                "show_entity_picture": False, "hide_state": True, "vertical": False,
+                "grid_options": {"columns": 6, "rows": 1},
+                "tap_action": {"action": "perform-action", "perform_action": "button.press",
+                               "target": {"entity_id": E[k]},
+                               "confirmation": {"text": f"确定执行「{name}」？"}}}
+
+    clock_md = ("<center>\n\n# {{ now().strftime('%H:%M') }}\n"
+                "{{ now().strftime('%m月%d日') }} · {{ ['周一','周二','周三','周四','周五','周六','周日'][now().weekday()] }}"
+                "\n\n</center>")
+
+    def cat(icon, name, p):
+        return {
+            "type": "custom:mushroom-template-card",
+            "icon": icon, "icon_color": "pink",
+            "primary": name + " · {% set w = " + s(p + "_w") + " %}{{ w ~ ' kg' if w|lower not in " + BAD + " else '体重 —' }}",
+            "secondary": ("{% set d = " + s(p + "_d") + " %}{% set t = " + s(p + "_t") + " %}"
+                          "最近如厕 {{ d[5:16] if d|lower not in " + BAD + " else '—' }}"
+                          "{{ ' · ' ~ t ~ ' 秒' if t|lower not in " + BAD + " else '' }}"),
+            "multiline_secondary": True,
+            "grid_options": {"columns": 12, "rows": 1},
+        }
+
+    def low(k, n):  # 数值 <= n
+        return f"{s(k)}|int(999) <= {n}"
+
+    alerts = [
+        (f"is_state('{E['max_sand']}','on')", "'🟠 MAX 缺猫砂'"),
+        (low("max_litter", 20), f"'🟠 MAX 猫砂 ' ~ {s('max_litter')} ~ '%'"),
+        (low("pro_litter", 20), f"'🔴 PRO 2 猫砂 ' ~ {s('pro_litter')} ~ '%'"),
+        (low("max_n50", 3), f"'🟡 MAX 除臭剂剩 ' ~ {s('max_n50')} ~ ' 天'"),
+        (low("pro_n50", 3), f"'🟡 PRO 2 除臭剂剩 ' ~ {s('pro_n50')} ~ ' 天'"),
+        (f"is_state('{E['max_bin']}','on')", "'🗑 MAX 集便箱满'"),
+        (f"is_state('{E['pro_bin']}','on')", "'🗑 PRO 2 集便箱满'"),
+        (f"is_state('{E['f1_food']}','Empty')", "'🍚 喂食器粮桶空'"),
+        (f"is_state('{E['f2_food']}','Empty')", "'🍚 喂食器2 粮桶空'"),
+        (low("f1_dry", 1), "'💊 喂食器干燥剂需换'"),
+        (low("f2_dry", 10), "'💊 喂食器2 干燥剂需换'"),
+        (low("fw_filter", 20), f"'💧 饮水机滤芯 ' ~ {s('fw_filter')} ~ '%'"),
+        (low("fw_batt", 30), f"'🔋 饮水机电量 ' ~ {s('fw_batt')} ~ '%'"),
+    ]
+    alert_md = "{% set a = [] %}\n" + "\n".join(
+        "{% if " + cond + " %}{% set a = a + [" + text + "] %}{% endif %}" for cond, text in alerts
+    ) + "\n{% if a %}{{ a | join('\\n\\n') }}{% else %}✅ 猫咪用品都充足{% endif %}"
+
+    env_md = ("**室外** {{ state_attr('" + E["weather"] + "','temperature') }}°C　"  # 空调的室外温度关机时不更新，不用
+              "**PM2.5** {% set p = " + s("pm25") + " %}{{ p if p|lower not in " + BAD + " else '—' }}"
+              "{% set q = " + s("aq") + " %}{{ ' (' ~ q ~ ')' if q|lower not in " + BAD + " else '' }}")
+
+    view = {
+        "title": "客厅", "path": "home", "icon": "mdi:tablet-dashboard",
+        "type": "sections", "max_columns": 3, "dense_section_placement": True,
+        "sections": [
+            # ── 列 1：此刻 + 环境天气 ──
+            {"type": "grid", "cards": [
+                {"type": "markdown", "content": clock_md, "text_only": True,
+                 "grid_options": {"columns": "full"}},
+                {"type": "weather-forecast", "entity": E["weather"], "forecast_type": "daily",
+                 "show_current": True, "show_forecast": True, "grid_options": {"columns": "full"}},
+                {"type": "heading", "heading": "环境", "heading_style": "subtitle", "icon": "mdi:thermometer"},
+                {"type": "markdown", "content": env_md, "text_only": True, "grid_options": {"columns": "full"}},
+                tile("wall_t", "植物墙", icon="mdi:sprout", color="green"),
+                tile("wall_h", "植物墙湿度", icon="mdi:water-percent", color="light-blue"),
+                tile("bird_t", "鸟笼", icon="mdi:bird", color="amber"),
+                tile("bird_h", "鸟笼湿度", icon="mdi:water-percent", color="light-blue"),
+            ]},
+            # ── 列 2：三只猫 + 提醒 + 喂食饮水 ──
+            {"type": "grid", "cards": [
+                {"type": "heading", "heading": "猫咪", "heading_style": "title", "icon": "mdi:cat"},
+                cat("mdi:cat", "哦多茄", "odq"),
+                cat("mdi:cat", "雕猫", "dm"),
+                cat("mdi:cat", "妹妹", "mm"),
+                {"type": "heading", "heading": "提醒", "heading_style": "subtitle", "icon": "mdi:bell-outline"},
+                {"type": "markdown", "content": alert_md, "grid_options": {"columns": "full"}},
+                {"type": "heading", "heading": "喂食 · 饮水", "heading_style": "subtitle", "icon": "mdi:bowl-mix"},
+                tile("f1_food", "喂食器", icon="mdi:food-drumstick", color="orange"),
+                tile("f2_food", "喂食器2", icon="mdi:food-drumstick", color="orange"),
+                tile("f2_bowl", "食盆余粮", icon="mdi:bowl", color="deep-orange"),
+                tile("fw_times", "今日出水", icon="mdi:water", color="blue"),
+            ]},
+            # ── 列 3：猫厕所 ──
+            {"type": "grid", "cards": [
+                {"type": "heading", "heading": "猫厕所", "heading_style": "title", "icon": "mdi:litter-box",
+                 "badges": [{"type": "entity", "entity": E["max_busy"], "name": "MAX 占用"},
+                            {"type": "entity", "entity": E["pro_busy"], "name": "PRO 2 占用"}]},
+                tile("max_state", "MAX", icon="mdi:robot", color="indigo"),
+                tile("max_litter", "MAX 猫砂", icon="mdi:grain", color="brown"),
+                press("max_scoop", "MAX 铲屎", "mdi:shovel", "orange"),
+                press("max_deo", "MAX 除臭", "mdi:spray", "cyan"),
+                tile("pro_state", "PRO 2", icon="mdi:robot", color="indigo"),
+                tile("pro_litter", "PRO 2 猫砂", icon="mdi:grain", color="brown"),
+                press("pro_scoop", "PRO 2 铲屎", "mdi:shovel", "orange"),
+                {"type": "picture-entity", "entity": E["pro_cam"], "camera_image": E["pro_cam"],
+                 "camera_view": "live", "show_state": False, "show_name": False,
+                 "grid_options": {"columns": "full", "rows": 4}},
+            ]},
+        ],
+    }
+
+    wallpanel = {
+        "enabled": True,              # 桌面端临时关闭：地址后加 ?wp_enabled=false
+        "hide_toolbar": True, "hide_sidebar": True, "fullscreen": False,   # 全屏交给 Fully
+        "idle_time": 120,             # 无操作 2 分钟进相框
+        "display_time": 20, "crossfade_time": 3,
+        "image_url": PHOTO_DIR,
+        "media_order": "random", "image_fit_landscape": "cover", "image_fit_portrait": "contain",
+        "screensaver_entity": "input_boolean.zhong_kong_ping_ping_bao",
+        "info_animation_duration_x": 60, "info_animation_duration_y": 17,   # 时钟慢漂，防烧屏
+        "style": {"wallpanel-screensaver-info-box": {"--ha-card-background": "rgba(0,0,0,0.35)",
+                                                       "--primary-text-color": "#fff",
+                                                       "--secondary-text-color": "#ddd",
+                                                       "border-radius": "16px"}},
+        "cards": [
+            {"type": "markdown", "content": "# {{ now().strftime('%H:%M') }}\n"
+                                            "{{ now().strftime('%m月%d日') }} · {{ ['周一','周二','周三','周四','周五','周六','周日'][now().weekday()] }}　"
+                                            "{{ state_attr('" + E["weather"] + "','temperature') }}°C"},
+        ],
+    }
+    return {"title": TITLE, "wallpanel": wallpanel, "views": [view]}
+
+
+_id = 0
+
+
+async def call(ws, msg):
+    global _id
+    _id += 1
+    msg["id"] = _id
+    await ws.send(json.dumps(msg))
+    while True:
+        r = json.loads(await ws.recv())
+        if r.get("id") == _id:
+            if not r.get("success", True):
+                sys.exit(f"{msg['type']} 失败: {r.get('error')}")
+            return r.get("result")
+
+
+async def main():
+    dry = "--dry-run" in sys.argv
+    async with websockets.connect(WS_URL, max_size=64 * 2**20) as ws:
+        await ws.recv()
+        await ws.send(json.dumps({"type": "auth", "access_token": TOKEN}))
+        assert json.loads(await ws.recv())["type"] == "auth_ok", "auth failed"
+
+        E = resolve(await call(ws, {"type": "get_states"}))
+        config = build(E)
+        if dry:
+            print(json.dumps(config, ensure_ascii=False, indent=1))
+            return
+
+        if not any(b["name"] == SCREENSAVER_HELPER for b in await call(ws, {"type": "input_boolean/list"})):
+            await call(ws, {"type": "input_boolean/create", "name": SCREENSAVER_HELPER, "icon": "mdi:image-frame"})
+            print("已建辅助开关:", SCREENSAVER_HELPER)
+
+        dashboards = await call(ws, {"type": "lovelace/dashboards/list"})
+        if not any(d["url_path"] == URL_PATH for d in dashboards):
+            await call(ws, {"type": "lovelace/dashboards/create", "url_path": URL_PATH, "title": TITLE,
+                            "icon": "mdi:tablet-dashboard", "show_in_sidebar": True, "require_admin": False,
+                            "mode": "storage"})
+            print("已建仪表板:", URL_PATH)
+        await call(ws, {"type": "lovelace/config/save", "url_path": URL_PATH, "config": config})
+        print("配置已保存:", f"{HA_URL}/{URL_PATH}/home")
+
+asyncio.run(main())
