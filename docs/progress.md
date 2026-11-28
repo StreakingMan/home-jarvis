@@ -2,6 +2,14 @@
 
 **约定**：日期只出现在这个文件里。知识与结论按模块沉淀到各文档（见根 README 的文档地图），那边不用日期组织内容；本文件倒序记里程碑，供回溯「什么时候做到了哪一步」。
 
+## 2026-11-29 · 中控屏有脸了：曼波橘猫形象卡
+
+- **管家形象定为橘猫**，不是机器人——曼波音色本身是哈基米那只橘猫的梗，长成机器人会和声音对不上 → `docs/kiosk-tablet.md` 第十二节
+- **五态表情卡上屏**：待命眨眼 / 聆听竖耳推声波 / 思考歪头三点 / 说话张嘴 / 离线闭眼灰掉。做法是**整张脸画成 SVG 以 data URI 进 mushroom 的 `picture`**——`<img>` 里的 SVG 跑不了脚本但 **CSS 动画照跑**，既绕开「Markdown 卡剥 style/class」，也不用跟 mushroom 的 shadow DOM 结构较劲。`picture` 是圆形裁切，胡须和三个点都得画在底圆内
+- **新增「曼波状态」选择器**：既是没麦克风时在屏上验收各态长相的入口，也是打扰闸门将来的写入口（播报前置「说话」、播完回「自动」）；轻触形象卡开 Assist（`pipeline_id: preferred`，不写死管线 ID）
+- **HTTPS 前置闸门动工**：确认 Nginx Proxy Manager 属社区加载项（走 ghcr.io）可装、官方的 `core_nginx_proxy`/`core_duckdns` 仍装不了；HA 核心占着 80 口，故 NPM 只能收 443，**HTTP-01 挑战用不了，证书必须走 DNS-01**。证书路线选定「真域名 + DNS-01」，平板零操作自动信任
+- **一条与本项目无关但值得记的排查**：算力机半夜全网中断，根因是 Intel AX211 Wi-Fi 驱动内部错误（系统日志 `Netwtw14` 5005/5002）掉线，Clash TUN 模式把它放大成全局断网（mihomo 探测不到出站物理接口，连直连规则和内网 HA 一起判死）。教训：TUN 要关就在 Clash 里关，在 Windows「网络连接」里禁用虚拟网卡会造成「路由指着 TUN、出口被关掉」的死锁
+
 ## 2026-11-28 · 中控屏接上 MQTT，人来自动切回仪表板
 
 - **Fully 接 MQTT 打通**：算力机 Mosquitto 建 `fully` 账号，`systemctl --user reload` 发 SIGHUP 重读密码文件（不断现有连接）。关键坑是「重启浏览器」重启不了 MQTT 客户端，得经 `fully_kiosk.set_config` 把 `mqttEnabled` 写 false 再写 true → `docs/kiosk-tablet.md` 第十节

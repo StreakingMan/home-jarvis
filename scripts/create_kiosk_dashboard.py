@@ -9,7 +9,7 @@
        python create_kiosk_dashboard.py --dry-run  # 只解析实体并打印配置，不写入
 幂等：仪表板和 input_boolean 已存在则跳过创建，只覆盖 Lovelace 配置。
 """
-import asyncio, json, os, re, sys
+import asyncio, json, os, re, sys, urllib.parse
 import websockets
 
 HA_URL = os.environ["HA_URL"].rstrip("/")
@@ -20,11 +20,18 @@ URL_PATH = "zhong-kong-ping"
 TITLE = "中控屏"
 SCREENSAVER_HELPER = "中控屏屏保"           # input_boolean：屏保运行时为 on，自动化可读可写
 PHOTO_DIR = "media-source://media_source/local/wallpanel"   # HA「媒体」页上传到 wallpanel 文件夹
+# 形象卡轻触时是否直接起麦。浏览器的 getUserMedia 只对安全上下文开放，HA 还走 http:80 时
+# 置 True 只会报错；NPM 套上 HTTPS、平板确认能录音之后改成 True，按一下就能说话。
+ASSIST_START_LISTENING = False
 
 # ---------- 友好名称 → 别名(运行时解析为实体 ID) ----------
 # 匹配规则：去掉 * 和多余空格后整串相等。名字取自 HA 实体的 friendly_name。
 NAMES = {
     "weather":  "Forecast 贪玩兰粤",
+    # 曼波形象卡的状态来源。装不装卫星都不该让整块屏建不起来，所以这三个列进 OPTIONAL
+    "sat":      "书房卫星",              # assist_satellite：listening / processing / responding
+    "tab_mp":   "粤哥的REDMI Pad 2 SE",   # 平板 media_player：曼波 TTS 的出口
+    "mb_state": "曼波状态",             # input_select，由 create_kiosk_helpers.py 建
     "bird_t":   "鸟笼温湿度计 温湿度传感器 温度",
     "bird_h":   "鸟笼温湿度计 温湿度传感器 湿度",
     "todo":     "留言板",
@@ -45,7 +52,11 @@ NAMES = {
     "max_clean": "MAX集便仓上次清理",
     "pro_clean": "PRO 2集便仓上次清理",
 }
-DOMAIN_HINT = {"weather": "weather.", "todo": "todo.", "odq_pw": "number.", "dm_pw": "number.", "mm_pw": "number."}
+DOMAIN_HINT = {"weather": "weather.", "todo": "todo.", "odq_pw": "number.", "dm_pw": "number.", "mm_pw": "number.",
+               "sat": "assist_satellite.", "tab_mp": "media_player.", "mb_state": "input_select."}
+# 解析不到也不报错的键：形象卡退化成「离线」，其余卡片照常。
+# 卫星跑在会关机的算力机上、平板也可能被摘掉，不值得为此拦住整块屏。
+OPTIONAL = {"sat", "tab_mp", "mb_state"}
 
 # 耗材：(友好名称, 显示名, 类型)。类型 pct=百分比 / days=剩余天数(30 天算满) / enum=余量正常|余量低。
 # 解析不到的条目跳过（设备换了不至于整块报错）；离线的排到列表末尾。
@@ -88,7 +99,10 @@ def resolve(states):
         if key in DOMAIN_HINT:
             ids = [i for i in ids if i.startswith(DOMAIN_HINT[key])]
         if len(ids) != 1:
-            missing.append(f"{key}: {name!r} -> {ids or '未找到'}")
+            if key in OPTIONAL:
+                print(f"提示：可选实体 {key}（{name!r}）未解析到，形象卡按缺省处理")
+            else:
+                missing.append(f"{key}: {name!r} -> {ids or '未找到'}")
         else:
             out[key] = ids[0]
     if missing:
@@ -140,6 +154,93 @@ WP_CARD_TEMPLATE = (
 )
 
 
+# ---------- 曼波：橘猫管家的五张表情 ----------
+# 为什么是 SVG data URI 而不是 mdi 图标或 Markdown：Markdown 卡会剥掉 style/class（见 docs），
+# mdi 没有成套的猫表情，而 card-mod 往 shadow DOM 里塞动画要跟 mushroom 的内部结构较劲。
+# 画成 SVG 塞进 mushroom 的 picture 则完全自洽：<img> 里的 SVG 跑不了脚本，但 **CSS 动画照跑**，
+# 所以耳朵会抖、眼睛会眨、嘴会动，且换 HA 版本不会碎。
+CAT_BG = {"待命": "#dbe8ff", "聆听": "#d7f5e1", "思考": "#ffecc9", "说话": "#f0dcff", "离线": "#e6e6ea"}
+CAT_RING = {"聆听": "#34c759", "说话": "#af52de"}   # 只有这两态往外推圈
+_FUR, _FUR_D, _INNER, _NOSE, _LINE = "#f2a65a", "#dd8738", "#f8cfcf", "#e8788a", "#6b4630"
+
+
+def cat_svg(st):
+    """一张橘猫脸的 data URI。动画全写在 SVG 内部的 <style> 里，按状态换一套。"""
+    css = [".h{transform-box:fill-box;transform-origin:50% 78%}",
+           ".ear{transform-box:fill-box;transform-origin:50% 100%}",
+           ".eye,.mo,.rp{transform-box:fill-box;transform-origin:50% 50%}",
+           "@keyframes bob{0%,100%{transform:scale(1)}50%{transform:scale(1.045)}}",
+           "@keyframes blink{0%,91%,100%{transform:scaleY(1)}95%{transform:scaleY(.08)}}",
+           "@keyframes twitch{0%,100%{transform:rotate(0)}30%{transform:rotate(-11deg)}65%{transform:rotate(7deg)}}",
+           "@keyframes tilt{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(7deg)}}",
+           "@keyframes talk{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(1.45)}}",
+           "@keyframes dot{0%,100%{opacity:.12}50%{opacity:1}}",
+           # 声波贴着边沿往外推，不扫过脸
+           "@keyframes ring{0%{transform:scale(.74);opacity:.65}100%{transform:scale(1);opacity:0}}"]
+    extra, eye_ry, closed = "", 6.4, False
+    if st == "待命":
+        css += [".h{animation:bob 4.5s ease-in-out infinite}", ".eye{animation:blink 5s infinite}"]
+    elif st == "聆听":
+        # 耳朵支棱起来、眼睛睁大，外加一圈圈向外推的声波
+        css += [".h{animation:bob 1.7s ease-in-out infinite}",
+                ".ear{animation:twitch 1.3s ease-in-out infinite}"]
+        eye_ry = 8.2
+    elif st == "思考":
+        # 歪头 + 右上角三个点，眼睛眯成一条缝往上瞟
+        css += [".h{animation:tilt 1.9s ease-in-out infinite}",
+                ".d1{animation:dot 1.2s infinite}", ".d2{animation:dot 1.2s infinite .2s}",
+                ".d3{animation:dot 1.2s infinite .4s}"]
+        eye_ry = 4.2
+        # 三个点得待在底圆里——mushroom 的 picture 是圆形裁切，出了圈就被切掉
+        extra = ('<circle class="d1" cx="70" cy="28" r="3.4" fill="%s"/>'
+                 '<circle class="d2" cx="78" cy="21" r="2.6" fill="%s"/>'
+                 '<circle class="d3" cx="84" cy="16" r="1.9" fill="%s"/>' % ((_LINE,) * 3))
+    elif st == "说话":
+        css += [".h{animation:bob .72s ease-in-out infinite}",
+                ".mo{animation:talk .46s ease-in-out infinite}"]
+    else:   # 离线：灰掉、闭眼、不动
+        closed = True
+
+    # 聆听 / 说话 往外推两圈错开半个周期的声波
+    if st in CAT_RING:
+        dur = 1.7 if st == "聆听" else 1.0
+        css.append(".rp{animation:ring %ss ease-out infinite}.rp:nth-of-type(2){animation-delay:%ss}"
+                   % (dur, dur / 2))
+        extra += ('<circle class="rp" cx="50" cy="50" r="48" fill="none" stroke="%s" stroke-width="2.5"/>'
+                  '<circle class="rp" cx="50" cy="50" r="48" fill="none" stroke="%s" stroke-width="2.5"/>'
+                  % (CAT_RING[st], CAT_RING[st]))
+
+    def eye(cx):
+        if closed:
+            return ('<path d="M%s 57q6 6 12 0" fill="none" stroke="%s" stroke-width="2.6" stroke-linecap="round"/>'
+                    % (cx - 6, _LINE))
+        return ('<g class="eye"><ellipse cx="%s" cy="57" rx="5.4" ry="%s" fill="#2d2a28"/>'
+                '<circle cx="%s" cy="%s" r="1.7" fill="#fff" opacity=".9"/></g>'
+                % (cx, eye_ry, cx + 1.8, 57 - eye_ry / 2.2))
+
+    mouth = ('<ellipse class="mo" cx="50" cy="71" rx="6.2" ry="5" fill="#9c4b46"/>' if st == "说话" else
+             '<path d="M50 67q-5 6.5-9.5 1M50 67q5 6.5 9.5 1" fill="none" stroke="%s" stroke-width="2.2"'
+             ' stroke-linecap="round"/>' % _LINE)
+    whiskers = ('<g stroke="%s" stroke-width="1.5" stroke-linecap="round" fill="none" opacity=".5">'
+                '<path d="M24 62 10 57"/><path d="M24 66 9 69"/>'
+                '<path d="M76 62 90 57"/><path d="M76 66 91 69"/></g>' % _LINE)
+
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
+           '<style>%s</style>'
+           '<circle cx="50" cy="50" r="50" fill="%s"/>'
+           '<g class="h"%s>'
+           '<g class="ear"><path d="M20 50 27 15 50 34Z" fill="%s"/><path d="M27 45 31 25 42 35Z" fill="%s"/></g>'
+           '<g class="ear"><path d="M80 50 73 15 50 34Z" fill="%s"/><path d="M73 45 69 25 58 35Z" fill="%s"/></g>'
+           '<ellipse cx="50" cy="58" rx="31" ry="27" fill="%s"/>'
+           '<g stroke="%s" stroke-width="2.4" stroke-linecap="round" opacity=".55">'
+           '<path d="M50 34v7"/><path d="M41 36 39 42"/><path d="M59 36 61 42"/></g>'
+           '%s%s<path d="M46 64h8l-4 4Z" fill="%s"/>%s%s</g>%s</svg>'
+           % ("".join(css), CAT_BG[st], ' style="filter:grayscale(.85);opacity:.55"' if closed else "",
+              _FUR, _INNER, _FUR, _INNER, _FUR, _FUR_D,
+              eye(38), eye(62), _NOSE, mouth, whiskers, extra))
+    return "data:image/svg+xml," + urllib.parse.quote(svg, safe="")
+
+
 def glassify(cards):
     """给除标题外的所有卡片挂 card-mod 玻璃样式(需 HACS card-mod；未装时该键被忽略)。"""
     for c in cards:
@@ -150,8 +251,8 @@ def glassify(cards):
 
 def build(E):
     """E: 别名 -> 真实实体 ID。返回 Lovelace 配置。"""
-    def s(k):  # 模板里的 states('...')
-        return f"states('{E[k]}')"
+    def s(k):  # 模板里的 states('...')；OPTIONAL 里没解析到的键退化成字面量 'unknown'
+        return f"states('{E[k]}')" if k in E else "'unknown'"
 
     # iOS 锁屏式时钟：日期小字在上，时间超大细体
     clock_md = ("<center>\n\n### {{ now().month }}月{{ now().day }}日 "
@@ -184,6 +285,32 @@ def build(E):
         c = {"type": "custom:mushroom-template-card", "grid_options": {"columns": 6, "rows": 1}}
         c.update(kw)
         return c
+
+    # ── 曼波形象：一只橘猫管家，一张卡反映语音管线状态，轻触即开 Assist ──
+    # 状态优先读「曼波状态」选择器（强制覆盖，也是没麦克风时在屏上验证各态长相的入口）；
+    # 选「自动」时由管线实体推导：卫星 listening/processing/responding，或平板 media_player 在放声。
+    # 注意平板的 media_player 目前只被曼波 TTS 用，所以 playing 等价于「在说话」；
+    # 将来若拿它放音乐，这一条要换成更窄的判据。
+    mb_st = ("{% set ov = " + s("mb_state") + " %}"
+             "{% if ov in ['待命','聆听','思考','说话','离线'] %}{% set st = ov %}{% else %}"
+             "{% set sat = " + s("sat") + " %}{% set mp = " + s("tab_mp") + " %}"
+             "{% set st = '聆听' if sat == 'listening' else '思考' if sat == 'processing' "
+             "else '说话' if sat == 'responding' or mp == 'playing' "
+             "else '离线' if sat in ['unknown','unavailable'] else '待命' %}{% endif %}")
+    pick = lambda d: mb_st + "{{ " + repr(d).replace("'", '"') + "[st] }}"
+    mb_sub = {"待命": "随时待命 · 轻触说话", "聆听": "在听……", "思考": "让我想想……",
+              "说话": "曼波正在说话", "离线": "语音管线离线"}
+    manbo = mtc(
+        picture=pick({k: cat_svg(k) for k in mb_sub}), primary="曼波", secondary=pick(mb_sub),
+        # 轻触开 Assist 对话框。start_listening 现在是 False：HA 走 http，浏览器不给麦克风，
+        # 直接起麦只会失败；NPM 套上 HTTPS 后把 ASSIST_START_LISTENING 改 True 即可按一下就说话。
+        tap_action={"action": "assist", "pipeline_id": "preferred",
+                    "start_listening": ASSIST_START_LISTENING},
+        # 长按出「曼波状态」选择器：现场切几态看长相，不用动脚本
+        **({"entity": E["mb_state"], "hold_action": {"action": "more-info"}} if "mb_state" in E
+           else {"hold_action": {"action": "none"}}),
+        grid_options={"columns": "full", "rows": 2},
+        card_mod={"style": "ha-card { " + GLASS_CSS + " --icon-size: 72px; padding: 6px 4px; }"})
 
     # ── 宠物：头像 + 体重 + 今日如厕次数 + 上次时间（竖排，头像放大）──
     def cat(name, p):
@@ -290,8 +417,9 @@ def build(E):
         "type": "sections", "max_columns": 3, "dense_section_placement": True,
         "background": GLASS_BG,
         "sections": [
-            # ── 列 1：此刻 —— 时钟 / 今日天气 / 留言板（唯一可交互：点一下勾掉）──
+            # ── 列 1：此刻 —— 曼波 / 时钟 / 今日天气 / 留言板（点一下勾掉）──
             {"type": "grid", "cards": [
+                manbo,
                 {"type": "markdown", "content": clock_md, "text_only": True, "card_mod": clock_mod,
                  "grid_options": {"columns": "full"}},
                 {"type": "weather-forecast", "entity": E["weather"], "forecast_type": "daily",

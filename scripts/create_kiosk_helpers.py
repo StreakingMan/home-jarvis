@@ -11,6 +11,8 @@ Petkit 给每只猫的「上次使用日期」经常是 Unknown，给不出如�
 还有一条与猫无关的：人走到平板前（Fully 视觉移动侦测 → MQTT onMotion）关掉屏保，
 WallPanel 随之退出相框回仪表板；静止两分钟再开回相框。
 
+另建「曼波状态」选择器，中控屏的橘猫形象卡据此显示待命/聆听/思考/说话（见下）。
+
 实体一律按友好名称解析，脚本不含真实实体 ID。
 用法:  python create_kiosk_helpers.py
 """
@@ -29,6 +31,12 @@ BOXES = {   # 简称 -> 友好名称前缀
 TODO_NAME = "留言板"
 SCREENSAVER_NAME = "中控屏屏保"   # WallPanel 的 screensaver_entity
 IDLE_BACK = 2                     # 最后一次移动后几分钟回相框
+
+# 中控屏的「曼波形象卡」读这个开关决定显示哪一态。「自动」时由管线实体推导，
+# 其余值是强制覆盖：既方便没麦克风时在屏上验证各态长相，也给将来的打扰闸门
+# (script.jarvis_speak) 留一个写入口——闸门播报前置「说话」，播完置回「自动」。
+MANBO_STATE_NAME = "曼波状态"
+MANBO_STATES = ["自动", "待命", "聆听", "思考", "说话", "离线"]
 
 _id = 0
 
@@ -69,6 +77,11 @@ async def main():
                 await call(ws, {"type": "counter/create", "name": f"{cat}今日如厕", "icon": "mdi:emoticon-poop",
                                 "initial": 0, "step": 1, "restore": True})
                 print("建计数器", f"{cat}今日如厕")
+        selects = {s["name"] for s in await call(ws, {"type": "input_select/list"})}
+        if MANBO_STATE_NAME not in selects:
+            await call(ws, {"type": "input_select/create", "name": MANBO_STATE_NAME,
+                            "icon": "mdi:cat", "options": MANBO_STATES})
+            print("建选择器", MANBO_STATE_NAME)
         dts = {d["name"] for d in await call(ws, {"type": "input_datetime/list"})}
         for name in [f"{c}上次如厕" for c in CATS] + [f"{b}集便仓上次清理" for b in BOXES]:
             if name not in dts:
