@@ -32,6 +32,7 @@
 
 - HA 的 Markdown 卡片会**剥掉 `style` 和 `class` 属性**（实测），做不了彩色进度条；但 `<ha-icon>` 保留
 - 于是：余量映射到 `mdi:circle-slice-1…8`（饼图从一小块到满圆），0 用 `mdi:circle-outline`；再用 card-mod 按图标名上色：`ha-icon[icon$='slice-1']` 红、`slice-3/4` 橙、其余绿
+- 每行副标题「房间 · 设备」：模板里实时取 `area_name(e)` 和 `device_attr(device_id(e), 'name_by_user' or 'name')`，不手工维护。设备名太长时，「米家/小米」开头的只取第一段并去前缀（「米家空调 自然风Pro 1.5匹…」→「空调」），其余保留全名（否则「全自动猫厕所 MAX PRO 2」会被截成分不清的「全自动猫厕所」）。Markdown 卡片保留 `<br>` 和 `<small>` 标签
 - 天数类（除臭小方、干燥剂）按 30 天算满；洗衣机洗涤剂是「余量正常/余量低」枚举，映射成满/低
 - **前端渲染 Markdown 模板是 strict 模式**：用 `/api/template` 测能过，上屏却空白。两个坑——字典字段要齐（缺 `bat` 键报 UndefinedError）；`selectattr('attributes.device_class', …)` 遇到没有该属性的实体会抛错，要先 `selectattr('attributes.device_class','defined')`。排查看 HA 系统日志里 `homeassistant.helpers.event` 的 `Error while processing template`
 
@@ -109,6 +110,7 @@
 - Screensaver Timer：**0（关）**——相框由 WallPanel 做，两个屏保同时开会互相打架
 - Screen Off Timer：0（关）——同上，由 HA 控制
 - Launch on Boot：开；停电重启后自己回到中控屏
+- **HA 里的「重启设备」按钮在这台平板上不可用**（返回 500）：安卓不允许普通应用重启整机，Fully 需要 root 或 Device Owner 才能做。要重启只能人在平板上长按电源键
 - 如果 HA 远程关屏没反应：给 Fully 开「设备管理器」权限（Fully 在需要时会弹窗申请），这是安卓上程序化息屏的前提（未实测，接入后验证）
 
 **移动检测**
@@ -173,5 +175,5 @@
   - **`cdn.jsdelivr.net` 国内直连不通**，`gcore` / `fastly` / `testingcf` / `quantil` 子域可用。判断平板能否访问：在同一局域网的电脑上 `curl --noproxy '*'` 测——电脑若开着代理，浏览器里能打开不代表平板能打开
   - 代价：平板每次冷启动要从公网 CDN 拉这个文件；CDN 不可达时卡片退回普通白卡，功能不受影响。网络条件允许时改回 HACS 安装
   - 「只显示今天」的天气：`show_forecast: false` 会连今日最高/最低一起关掉，所以保留预报、用 CSS 隐藏 `.forecast` 行
-  - 首次加载偶有时序问题（卡片先于 card-mod 渲染，样式没套上），重载一次即可
+  - 首次加载偶有时序问题（卡片先于 card-mod 渲染，样式没套上，有时只有部分卡片没套上），重载一次即可。根治要把 card-mod 作为 `frontend: extra_module_url` 加载（需改 configuration.yaml），目前没有文件访问，暂不做
   - Fully 的「截屏」在玻璃页面上会把标题和纯文字画得极小、像被压扁，**实际屏幕正常**（和截不到视频层一样，是截图本身的问题）。远程排查样式别只信截图

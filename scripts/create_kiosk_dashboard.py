@@ -245,6 +245,7 @@ def build(E):
 
     # ── 耗材：饼图图标 = 余量，按余量升序（最缺的在最上），低电量电池自动并入 ──
     items = ", ".join("('%s','%s','%s')" % (eid, label, kind) for eid, label, kind in E["_cons"])
+    # 每行副标题「房间 · 设备」：米家/小米开头的长名只取第一段并去前缀（「米家空调 自然风Pro…」→「空调」），其余保留全名
     cons_md = (
         "{% set ns = namespace(rows=[], off=[]) %}"
         "{% for e, label, kind in [" + items + "] %}"
@@ -253,18 +254,17 @@ def build(E):
         "{% elif kind == 'enum' %}{% set p = 15 if '低' in v else 100 %}{% set txt = '偏低' if '低' in v else '充足' %}"
         "{% elif kind == 'days' %}{% set p = [[v|float(0) / 30 * 100, 0]|max, 100]|min %}{% set txt = (v|int(0)) ~ ' 天' %}"
         "{% else %}{% set p = [[v|float(0), 0]|max, 100]|min %}{% set txt = (v|float(0))|round(0)|int ~ '%' %}{% endif %}"
-        "{% set ns.rows = ns.rows + [{'p': p, 'l': label, 't': txt, 'bat': 0}] %}"   # 前端按 strict 渲染，字段要齐
+        "{% set ns.rows = ns.rows + [{'p': p, 'l': label, 't': txt, 'bat': 0, 's': ((area_name(e) or '') ~ ' · ' ~ ((((device_attr(device_id(e), 'name_by_user') or device_attr(device_id(e), 'name') or '') if device_id(e) else '').split(' ')[0] if ((device_attr(device_id(e), 'name_by_user') or device_attr(device_id(e), 'name') or '') if device_id(e) else '')[:2] in ['米家','小米'] else ((device_attr(device_id(e), 'name_by_user') or device_attr(device_id(e), 'name') or '') if device_id(e) else ''))|replace('米家','')|replace('小米',''))).strip(' ·')}] %}"   # 前端按 strict 渲染，字段要齐
         "{% endfor %}"
         "{% for b in states.sensor|selectattr('attributes.device_class','defined')|selectattr('attributes.device_class','eq','battery')"
         "|rejectattr('state','in'," + BAD + ") %}"
-        "{% if b.state|float(100) < 20 %}{% set ns.rows = ns.rows + [{'p': b.state|float(0), "
-        "'l': b.name|replace(' 电池 电池电量','')|replace(' 电量 电池电量','')|replace('  ',' ')|truncate(10, true, '…'), "
-        "'t': (b.state|int) ~ '%', 'bat': 1}] %}{% endif %}{% endfor %}"
+        "{% if b.state|float(100) < 20 %}{% set e = b.entity_id %}{% set ns.rows = ns.rows + [{'p': b.state|float(0), "
+        "'l': '电池', 't': (b.state|int) ~ '%', 'bat': 1, 's': ((area_name(e) or '') ~ ' · ' ~ ((((device_attr(device_id(e), 'name_by_user') or device_attr(device_id(e), 'name') or '') if device_id(e) else '').split(' ')[0] if ((device_attr(device_id(e), 'name_by_user') or device_attr(device_id(e), 'name') or '') if device_id(e) else '')[:2] in ['米家','小米'] else ((device_attr(device_id(e), 'name_by_user') or device_attr(device_id(e), 'name') or '') if device_id(e) else ''))|replace('米家','')|replace('小米',''))).strip(' ·')}] %}{% endif %}{% endfor %}"
         "| | | |\n|:-:|:--|--:|\n"
         "{% for r in ns.rows|sort(attribute='p') %}"
         "{% set n = 0 if r.p == 999 else ((r.p / 12.5)|round(0, 'ceil'))|int %}"
         "| <ha-icon icon=\"{{ 'mdi:help-circle-outline' if r.p == 999 else 'mdi:battery-alert-variant-outline' if r.bat "
-        "else 'mdi:circle-outline' if n == 0 else 'mdi:circle-slice-' ~ n }}\"></ha-icon> | {{ r.l }} | {{ r.t }} |\n"
+        "else 'mdi:circle-outline' if n == 0 else 'mdi:circle-slice-' ~ n }}\"></ha-icon> | {{ r.l }}<br><small>{{ r.s }}</small> | {{ r.t }} |\n"
         "{% endfor %}"
         "{% if ns.off %}| <ha-icon icon=\"mdi:wifi-off\"></ha-icon> | 离线 {{ ns.off|length }} 项 | |\n{% endif %}")
     cons_mod = {"style": {
@@ -272,8 +272,9 @@ def build(E):
         "ha-markdown$": (
             "table { width: 100%; border-collapse: collapse; } thead { display: none; } "
             "table, tr, td, th { border: none !important; } "
-            "td { padding: 3px 4px; font-size: 15px; border-bottom: 1px solid rgba(255,255,255,0.35) !important; } "
+            "td { padding: 2px 4px; font-size: 15px; line-height: 1.25; border-bottom: 1px solid rgba(255,255,255,0.35) !important; } "
             "tr:last-child td { border-bottom: none; } td:nth-child(3) { opacity: .75; font-variant-numeric: tabular-nums; } "
+            "td small { font-size: 11.5px; opacity: .6; } "
             "ha-icon { --mdc-icon-size: 22px; color: #34c759; } "
             "ha-icon[icon$='slice-1'], ha-icon[icon$='slice-2'], ha-icon[icon$='circle-outline'], "
             "ha-icon[icon*='battery-alert'] { color: #ff3b30; } "
