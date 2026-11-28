@@ -2,6 +2,12 @@
 
 **约定**：日期只出现在这个文件里。知识与结论按模块沉淀到各文档（见根 README 的文档地图），那边不用日期组织内容；本文件倒序记里程碑，供回溯「什么时候做到了哪一步」。
 
+## 2026-11-28 · 中控屏接上 MQTT，人来自动切回仪表板
+
+- **Fully 接 MQTT 打通**：算力机 Mosquitto 建 `fully` 账号，`systemctl --user reload` 发 SIGHUP 重读密码文件（不断现有连接）。关键坑是「重启浏览器」重启不了 MQTT 客户端，得经 `fully_kiosk.set_config` 把 `mqttEnabled` 写 false 再写 true → `docs/kiosk-tablet.md` 第十节
+- **人来切回仪表板**：一条 `mode: restart` 的自动化同时做防抖（一次走动连发 3 条 onMotion）和「最后一次移动起算 2 分钟」的倒计时，比拆成两条干净；夜间靠已有的熄屏自动化断掉事件源，不用额外加条件 → `docs/kiosk-tablet.md` 第十一节
+- 验证不用真人走动：经 HA 的 `mqtt.publish` 往同一主题发假事件即可；订阅验证走 HA WebSocket 的 `mqtt/subscribe`，只用 `HA_TOKEN`，不碰 `fully` 账号密码
+
 ## 2026-11-27 · 客厅中控屏上岗
 
 - **客厅 Redmi 平板做中控屏**：新仪表板 `/zhong-kong-ping`（三列横屏：时钟天气环境 / 三猫+耗材+喂食 / 双猫厕所+摄像头），灯光空调故意不上屏；建仪表板脚本改为**按友好名称运行时解析实体 ID**，脚本可直接入公开仓库，也不怕集成升降级换 ID → `docs/kiosk-tablet.md`

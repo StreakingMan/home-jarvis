@@ -182,11 +182,8 @@
 
 按依赖顺序：
 
-1. **Fully 接 MQTT（进行中）**：Fully 的 MQTT 开关、broker 地址（算力机 Mosquitto :1883）、用户名 `fully`、客户端 ID `fully-redmi-pad` 已经由 `fully_kiosk.set_config` 远程写入。还差：
-   - 算力机上建账号：`mosquitto_passwd ~/apps/mosquitto/config/passwd fully`，然后重启 Mosquitto（broker 是 `allow_anonymous false`，每个客户端独立账号，见 `deploy/README.md` 第二节）
-   - 平板 Fully → MQTT Integration → MQTT Broker Password 填同一个密码（凭据由人填）
-   - 验证：订阅 `fully/#`，人在平板前走动应收到 `fully/event/onMotion/<deviceId>`
-2. **人来切到中控屏**：现在是「人来亮屏」，亮起后多半停在相框，要点一下才回仪表板。MQTT 通后加自动化：收到 onMotion → 关掉 `中控屏屏保`（input_boolean，即 WallPanel 的 `screensaver_entity`），WallPanel 随之退出相框；2 分钟无操作再自动回相框
+1. ~~**Fully 接 MQTT**~~ **已完成**，见第十节。
+2. ~~**人来切到中控屏**~~ **已完成**，见第十一节。
 3. **打扰闸门 `script.jarvis_speak`（精简版）**：蓝图 14.1 设计了，HA 里尚未实现。约定是所有主动播报必须经它。精简版先做：夜间静默、同 topic 每日上限、每日总量预算；出口暂只有平板（`tts.manbo` → Fully 的 media_player）
 4. **路过时语音提醒倒集便仓**：依赖 1 和 3。条件取留言板里是否有未完成的「检查 xxx 集便仓」待办（三天提醒已在跑），经闸门播报
 5. **card-mod 改为 `extra_module_url` 加载**：根治首次加载时序问题，需要能改 `configuration.yaml`
@@ -194,3 +191,81 @@
 7. 与本屏无关但顺手发现的：Petkit 回退 1.27.0 后部分单猫实体 Unknown / unavailable；主仪表板「贪玩兰粤」里写死的雕猫实体 ID 已漂移（`diao_mao_*` → `ke_ting_diao_mao_*`），需单独修
 
 脚本都幂等，改完重跑即可：`scripts/create_kiosk_dashboard.py`（仪表板）、`scripts/create_kiosk_helpers.py`（计数器 / 时间 / 留言板 / 自动化）、`scripts/wallpanel_paintings.py`（相框画作）。三者都按友好名称在运行时解析实体，不含真实 ID；运行需要项目根 `.env`（`HA_URL` / `HA_TOKEN`），访问内网 HA 时绕过代理。
+
+## 十、Fully 接 MQTT（已通）
+
+平板以 `fully-redmi-pad` / 用户 `fully` 连上算力机 Mosquitto，`fully/#` 上能收到 `deviceInfo`、`onMotion`、`onBatteryLevelChanged`。
+
+### 做法
+
+1. 算力机建账号：`mosquitto_passwd ~/apps/mosquitto/config/passwd fully`（**不带 `-c`**，带了会清空重建，`ha` 与 `hassagent` 一起没）
+2. 让 broker 加载新密码：`systemctl --user reload mosquitto-jarvis`。unit 里有 `ExecReload=/bin/kill -HUP $MAINPID`，SIGHUP 重读 password_file，**现有连接不断**，比 restart 干净
+3. 平板 Fully → MQTT Integration → MQTT Broker Password 填同一个密码（凭据由人填）
+4. 强制 MQTT 客户端重新初始化（见下）
+
+### 两个坑
+
+**「重启浏览器」重启不了 MQTT 客户端。** 按 `button.<平板>_restart_browser` 后等 20s，broker 日志上平板连尝试都没有——它只重启 WebView。有效做法是经 `fully_kiosk.set_config` 把 `mqttEnabled` 先写 `false` 再写 `true`：
+
+```
+fully_kiosk.set_config  device_id=<平板>  key=mqttEnabled    value=false
+fully_kiosk.set_config  device_id=<平板>  key=mqttEnabled    value=true
+```
+
+`set_config` 一次只收一对 key/value，`device_id` 必填（REST 取不到 device registry，用模板 API：`{{ device_id("switch.<平板>_screen") }}`）。顺带可重写 `mqttBrokerUrl` / `mqttBrokerUsername` / `mqttClientId` / `mqttEventsEnabled` 保证一致。
+
+**`trigger_motion_activity` 按钮不产生 onMotion。** 它只重置空闲计时器。`onMotion` 必须真人在前置摄像头前晃，实测走动一次连发 3 条（每秒 1 条）。
+
+### 验证办法（不碰 fully 账号密码）
+
+HA 自己连着 broker，经 HA WebSocket 的 `mqtt/subscribe` 订阅 `fully/#` 即可，只用 `HA_TOKEN`：
+
+```python
+await ws.send(json.dumps({"id": 1, "type": "mqtt/subscribe", "topic": "fully/#"}))
+```
+
+注意 Python 的 `no_proxy` 不认 CIDR 也不认 `192.168.*` 通配，脚本里要显式 `unset http_proxy https_proxy ...`，否则内网 HA 的 WebSocket 会被代理吞掉。
+
+### 事实
+
+- 平板 deviceId：`666518bb-42424ec9`；主题形如 `fully/event/onMotion/<deviceId>`
+- `deviceInfo` 约每 30~60s 广播一次，**payload 里带 GPS 经纬度**。broker 在内网且要账号，但心里有数
+- 平板 IP 会漂（曾是另一个地址，现为另一个）。broker 地址写的是算力机 IP，算力机和平板都建议在路由器上做 DHCP 保留，否则换址后 MQTT 静默断开，而 Fully 失败后不会自动重连
+
+## 十一、人来切回仪表板（已通）
+
+人走到平板前 → 退出相框回仪表板；静止两分钟 → 回相框。由 `scripts/create_kiosk_helpers.py` 建的自动化「中控屏 人来切回仪表板」实现。
+
+### 为什么是一条自动化而不是两条
+
+直觉会写成「人来关屏保」+「无操作 2 分钟开屏保」两条，但后者没有干净的触发源——「无操作」不是一个事件。一条 `mode: restart` 的自动化同时解决两件事：
+
+```
+triggers: mqtt  fully/event/onMotion/+
+mode:     restart
+actions:  input_boolean.turn_off 中控屏屏保
+          delay 2 分钟
+          input_boolean.turn_on  中控屏屏保
+```
+
+- **防抖**：一次走动 Fully 连发 3 条 onMotion（实测每秒 1 条），`restart` 让后两条只是重启流程，不会叠加
+- **倒计时推回起点**：人还在动就一直 restart，`delay` 永远走不完；最后一次移动起算 2 分钟才回相框
+
+### 两个不用管的地方
+
+- **夜间不用加条件**：23:30 的「中控屏 夜间熄屏」会关掉 `switch.<平板>_motion_detection`，事件源断了，自动化自然不会触发；07:00「早上恢复」再打开
+- **亮屏不用管**：那是 Fully 自己的 Turn Screen On on Motion 在做，这条自动化只管屏保（相框）这一层
+
+### 实体 ID 不入库
+
+MQTT 主题末段是 Fully 的 deviceId，用 `+` 通配避开；屏保实体按友好名称「中控屏屏保」在运行时解析，与脚本其余部分一致。
+
+### 验证办法
+
+不用真人走动也能测——经 HA 发一条假事件到同一主题：
+
+```bash
+./ha.sh call mqtt publish '{"topic":"fully/event/onMotion/testprobe","payload":"{}"}'
+```
+
+实测：屏保 `on` → 发假事件 → 4 秒内变 `off` → 静置 → 2 分钟后自回 `on`。

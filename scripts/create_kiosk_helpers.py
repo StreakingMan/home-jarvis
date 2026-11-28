@@ -8,6 +8,9 @@ Petkit 给每只猫的「上次使用日期」经常是 Unknown，给不出如�
   - 集便仓被取出再放回(在位 off→on)或「已满」解除时，记下该台的「集便仓上次清理」时间
 另建本地待办「留言板」，中控屏上点一下即可勾掉。
 
+还有一条与猫无关的：人走到平板前（Fully 视觉移动侦测 → MQTT onMotion）关掉屏保，
+WallPanel 随之退出相框回仪表板；静止两分钟再开回相框。
+
 实体一律按友好名称解析，脚本不含真实实体 ID。
 用法:  python create_kiosk_helpers.py
 """
@@ -24,6 +27,8 @@ BOXES = {   # 简称 -> 友好名称前缀
     "PRO 2": "全自动猫厕所 MAX PRO 2",
 }
 TODO_NAME = "留言板"
+SCREENSAVER_NAME = "中控屏屏保"   # WallPanel 的 screensaver_entity
+IDLE_BACK = 2                     # 最后一次移动后几分钟回相框
 
 _id = 0
 
@@ -97,6 +102,7 @@ async def main():
         open_items = ("{{ (items['%s']['items'] | selectattr('status','eq','needs_action') "
                       "| map(attribute='summary') | select('match', '检查 ' ~ repeat.item.name) | list) }}" % todo)
 
+        screensaver = eid(SCREENSAVER_NAME, "input_boolean")
         cat_map = {c: [eid(f"{c}今日如厕", "counter"), eid(f"{c}上次如厕", "input_datetime")] for c in CATS}
         box = {k: {"times": eid(f"{p} 使用次数", "sensor"), "by": eid(f"{p} 上次使用于", "sensor"),
                    "presence": eid(f"{p} 垃圾箱在位", "binary_sensor"), "full": eid(f"{p} 垃圾箱已满", "binary_sensor"),
@@ -171,6 +177,24 @@ async def main():
                         "sequence": [{"action": "todo.update_item", "target": {"entity_id": todo},
                                       "data": {"item": "{{ repeat.item }}", "status": "completed"}}]}},
         ]
+        # 人来切回仪表板：Fully 的视觉移动侦测经 MQTT 过来，关掉屏保（WallPanel 随之退出相框）；
+        # 最后一次移动后 IDLE_BACK 分钟没动静再开回相框。
+        # mode=restart 一举两用：既是防抖（一次走动 Fully 连发 3 条 onMotion），
+        # 又让每次移动都把倒计时推回起点。
+        # 夜间不用额外加条件：23:30 的「夜间熄屏」会关掉 motion_detection，没有事件源。
+        automations["kiosk_motion_to_dashboard"] = {
+            "alias": "中控屏 人来切回仪表板",
+            "description": f"收到 onMotion 关屏保回仪表板，静止 {IDLE_BACK} 分钟后回相框",
+            "mode": "restart",
+            # 末段是 Fully 的 deviceId，用 + 通配，免得真实 ID 入库
+            "triggers": [{"trigger": "mqtt", "topic": "fully/event/onMotion/+"}],
+            "actions": [
+                {"action": "input_boolean.turn_off", "target": {"entity_id": screensaver}},
+                {"delay": {"minutes": IDLE_BACK}},
+                {"action": "input_boolean.turn_on", "target": {"entity_id": screensaver}},
+            ],
+        }
+
         for aid, cfg in automations.items():
             rest("POST", f"/api/config/automation/config/{aid}", cfg)
             print("自动化", cfg["alias"])
