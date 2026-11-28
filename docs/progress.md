@@ -9,6 +9,7 @@
 - **新增「曼波状态」选择器**：既是没麦克风时在屏上验收各态长相的入口，也是打扰闸门将来的写入口（播报前置「说话」、播完回「自动」）；轻触形象卡开 Assist（`pipeline_id: preferred`，不写死管线 ID）
 - **HTTPS 前置闸门：NPM 装好并启动**。它属社区加载项（走 ghcr.io）所以能装，官方的 `core_nginx_proxy`/`core_duckdns` 仍装不了；HA 核心占着 80 口，故把 NPM 的 80 主机映射置空、只收 443 + 管理口 81——**这也就断了 HTTP-01 的路，证书必须走 DNS-01**（内网服务本就不该把 80 暴露到公网）。证书路线定为「真域名 + DNS-01」（阿里云/DNSPod），平板零操作自动信任；自签那条因「安卓 7+ WebView 默认只信系统 CA」风险太大被否 → `docs/kiosk-tablet.md` 第十三节
 - **一条需要耐心的观察**：NPM 镜像拉了约 70 分钟。期间重复调 install 会返回空的 `unknown_error`，那是撞上正在跑的任务而非失败；真实进度在 Supervisor 的 `/jobs/info` 里
+- **随即把 HTTPS 这摊搁置了**：签证书前问了一句「改用专用语音卫星还要不要这证书」，答案是不要——证书只为「浏览器当麦克风」服务，而 Voice PE 走 ESPHome 原生 API、wyoming-satellite 走 Wyoming 协议，都不经浏览器。客厅的耳朵定为 **Voice PE**，决定性理由是中控屏单麦无 AEC（既要播曼波又要同时听人说话）。NPM 已 `stop` + `boot: manual` 保留作退路（重装要再拉 70 分钟），**新待办是「查实 Voice PE 能否用中文唤醒词」**：端上 microWakeWord 只有英文预置词，需确认能否改成把音频流给 HA、由已有的 sherpa-onnx 唤醒词服务判，买之前查 → `docs/kiosk-tablet.md` 第十三节、蓝图第 11 节
 - **一条与本项目无关但值得记的排查**：算力机半夜全网中断，根因是 Intel AX211 Wi-Fi 驱动内部错误（系统日志 `Netwtw14` 5005/5002）掉线，Clash TUN 模式把它放大成全局断网（mihomo 探测不到出站物理接口，连直连规则和内网 HA 一起判死）。教训：TUN 要关就在 Clash 里关，在 Windows「网络连接」里禁用虚拟网卡会造成「路由指着 TUN、出口被关掉」的死锁
 
 ## 2026-11-28 · 中控屏接上 MQTT，人来自动切回仪表板

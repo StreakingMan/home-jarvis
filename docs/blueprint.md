@@ -371,7 +371,9 @@ Fully Kiosk 对手机与平板无差别适用（Android 5+），旧手机额外�
 - **嘴**：最扎实——Fully 的 HA 官方集成直接暴露 `media_player`（播 URL），打 `jarvis_out_url` 标签即进降级链，零开发
 - **耳**：两条路。HA Companion 2026.3 起有端上 microWakeWord，但唤醒词仅英文预置（用不了曼波）、实验性、与 Fully 抢麦克风，**不推荐**；推荐 [voice-satellite-card](https://github.com/jxlarrea/voice-satellite-card-integration)——唤醒词在浏览器内跑（JS，micro/openWakeWord 引擎，WebGPU 加速，命中才推流），注册为真 `assist_satellite` + `media_player`，**就跑在 Fully 的浏览器里**，单 App 三合一无麦克风争抢，且支持自定义唤醒词模型（自训「你好曼波」有机会复用，需验证格式）
 
-三个前提：**HTTPS 是硬闸门**（浏览器麦克风权限只给安全上下文，本宅 HA 走 http:80——需 Nginx Proxy Manager 加载项套 TLS，一次性基建，进待办；纯当屏+嘴不需要）；息屏即失聪（中控屏常亮天然规避）；手机单麦无 AEC，近场定位。
+三个前提：**HTTPS 是硬闸门**（浏览器麦克风权限只给安全上下文，本宅 HA 走 http:80——需 Nginx Proxy Manager 加载项套 TLS；纯当屏+嘴不需要）；息屏即失聪（中控屏常亮天然规避）；手机单麦无 AEC，近场定位。
+
+**本宅选择：客厅不走这条路，上 Voice PE。** HTTPS 这道闸门只拦「浏览器当麦克风」，专用卫星（ESPHome 原生 API / Wyoming）根本不经浏览器，前提自然消失。决定性的一条是上面第三个前提——单麦无 AEC，而中控屏既要播曼波的声音又要同时听人说话。NPM 加载项已装好停着留作退路，推导与待查项见 [`docs/kiosk-tablet.md`](kiosk-tablet.md) 第十三节。
 
 硬件矩阵由此成形：**专用卫星（ESP32/Voice PE）管开放空间远场，旧手机管「有屏的点位」**。这也提前验证了本节「确认刚需后换安卓」的终局形态，不必等买平板。
 
