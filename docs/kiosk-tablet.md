@@ -177,3 +177,20 @@
   - 「只显示今天」的天气：`show_forecast: false` 会连今日最高/最低一起关掉，所以保留预报、用 CSS 隐藏 `.forecast` 行
   - 首次加载偶有时序问题（卡片先于 card-mod 渲染，样式没套上，有时只有部分卡片没套上），重载一次即可。根治要把 card-mod 作为 `frontend: extra_module_url` 加载（需改 configuration.yaml），目前没有文件访问，暂不做
   - Fully 的「截屏」在玻璃页面上会把标题和纯文字画得极小、像被压扁，**实际屏幕正常**（和截不到视频层一样，是截图本身的问题）。远程排查样式别只信截图
+
+## 九、未完成 / 续接
+
+按依赖顺序：
+
+1. **Fully 接 MQTT（进行中）**：Fully 的 MQTT 开关、broker 地址（算力机 Mosquitto :1883）、用户名 `fully`、客户端 ID `fully-redmi-pad` 已经由 `fully_kiosk.set_config` 远程写入。还差：
+   - 算力机上建账号：`mosquitto_passwd ~/apps/mosquitto/config/passwd fully`，然后重启 Mosquitto（broker 是 `allow_anonymous false`，每个客户端独立账号，见 `deploy/README.md` 第二节）
+   - 平板 Fully → MQTT Integration → MQTT Broker Password 填同一个密码（凭据由人填）
+   - 验证：订阅 `fully/#`，人在平板前走动应收到 `fully/event/onMotion/<deviceId>`
+2. **人来切到中控屏**：现在是「人来亮屏」，亮起后多半停在相框，要点一下才回仪表板。MQTT 通后加自动化：收到 onMotion → 关掉 `中控屏屏保`（input_boolean，即 WallPanel 的 `screensaver_entity`），WallPanel 随之退出相框；2 分钟无操作再自动回相框
+3. **打扰闸门 `script.jarvis_speak`（精简版）**：蓝图 14.1 设计了，HA 里尚未实现。约定是所有主动播报必须经它。精简版先做：夜间静默、同 topic 每日上限、每日总量预算；出口暂只有平板（`tts.manbo` → Fully 的 media_player）
+4. **路过时语音提醒倒集便仓**：依赖 1 和 3。条件取留言板里是否有未完成的「检查 xxx 集便仓」待办（三天提醒已在跑），经闸门播报
+5. **card-mod 改为 `extra_module_url` 加载**：根治首次加载时序问题，需要能改 `configuration.yaml`
+6. **集便仓清理自动识别待验证**：两台目前都是「暂无记录」。若 3 天后照常倒了集便仓却收到提醒，说明「在位 off→on / 已满 on→off」这两个信号在本机型上不可靠，需要换判据
+7. 与本屏无关但顺手发现的：Petkit 回退 1.27.0 后部分单猫实体 Unknown / unavailable；主仪表板「贪玩兰粤」里写死的雕猫实体 ID 已漂移（`diao_mao_*` → `ke_ting_diao_mao_*`），需单独修
+
+脚本都幂等，改完重跑即可：`scripts/create_kiosk_dashboard.py`（仪表板）、`scripts/create_kiosk_helpers.py`（计数器 / 时间 / 留言板 / 自动化）、`scripts/wallpanel_paintings.py`（相框画作）。三者都按友好名称在运行时解析实体，不含真实 ID；运行需要项目根 `.env`（`HA_URL` / `HA_TOKEN`），访问内网 HA 时绕过代理。
