@@ -186,9 +186,10 @@
 2. ~~**人来切到中控屏**~~ **已完成**，见第十一节。
 3. **打扰闸门 `script.jarvis_speak`（精简版）**：蓝图 14.1 设计了，HA 里尚未实现。约定是所有主动播报必须经它。精简版先做：夜间静默、同 topic 每日上限、每日总量预算；出口暂只有平板（`tts.manbo` → Fully 的 media_player）。做的时候顺手把「曼波状态」置「说话」、播完置回「自动」，形象卡（第十二节）就会跟着动
 4. **路过时语音提醒倒集便仓**：依赖 1 和 3。条件取留言板里是否有未完成的「检查 xxx 集便仓」待办（三天提醒已在跑），经闸门播报
-5. **card-mod 改为 `extra_module_url` 加载**：根治首次加载时序问题，需要能改 `configuration.yaml`
+5. **card-mod 改为 `extra_module_url` 加载**：根治首次加载时序问题，需要能改 `configuration.yaml`。**前提已具备**——`core_ssh` 加载项已装且在运行（第十三节）
 6. **集便仓清理自动识别待验证**：两台目前都是「暂无记录」。若 3 天后照常倒了集便仓却收到提醒，说明「在位 off→on / 已满 on→off」这两个信号在本机型上不可靠，需要换判据
-7. 与本屏无关但顺手发现的：Petkit 回退 1.27.0 后部分单猫实体 Unknown / unavailable；主仪表板「贪玩兰粤」里写死的雕猫实体 ID 已漂移（`diao_mao_*` → `ke_ting_diao_mao_*`），需单独修
+7. **HTTPS 收尾**：NPM 已装好并占住 443，剩下签证书、建 proxy host、改平板起始页几步要人做（凭据不经脚本），见第十三节。做完平板才能当「耳朵」——但只是按键说话，不是常时唤醒
+8. 与本屏无关但顺手发现的：Petkit 回退 1.27.0 后部分单猫实体 Unknown / unavailable；主仪表板「贪玩兰粤」里写死的雕猫实体 ID 已漂移（`diao_mao_*` → `ke_ting_diao_mao_*`），需单独修
 
 脚本都幂等，改完重跑即可：`scripts/create_kiosk_dashboard.py`（仪表板）、`scripts/create_kiosk_helpers.py`（计数器 / 时间 / 留言板 / 自动化）、`scripts/wallpanel_paintings.py`（相框画作）。三者都按友好名称在运行时解析实体，不含真实 ID；运行需要项目根 `.env`（`HA_URL` / `HA_TOKEN`），访问内网 HA 时绕过代理。
 
@@ -325,3 +326,44 @@ MQTT 主题末段是 Fully 的 deviceId，用 `+` 通配避开；屏保实体按
 或直接拿 `/api/template` 跑卡片里的模板，看 `picture` / `secondary` 输出是不是该状态那一套。
 
 **注意 Fully 的「截屏」实体截不到这张卡的实际样子**——相框运行时截到的是 WallPanel 那一层画作；和「截不到视频层」「玻璃页面被画得极小」一样，是截图本身的问题，远程排查别只信它。
+
+## 十三、给 HA 套 HTTPS（进行中）
+
+**为什么要做**：浏览器的 `getUserMedia` 只对**安全上下文**开放麦克风，本宅 HA 走 `http://<内网 IP>`（80 口），所以平板 WebView 里 Assist 的麦克风按钮按不出东西。这是 Chromium 的硬规则，和 Fully 的权限设置无关。蓝图第 11 节早把 HTTPS 列为「屏+嘴+耳」三合一的前置闸门，这一节是落地实录。
+
+**先说清楚这一步换不来什么**：HTTPS 只让平板能**按键说话**，带不来「你好曼波」常时唤醒。HA 网页版 Assist 只有按键说话，没有官方的浏览器唤醒词方案。常时唤醒仍要靠算力机上的 wyoming-satellite，或另立一台 Voice PE；蓝图的终局本来就是「平板当脸和手，旁边立 Voice PE 当耳朵和嘴」。浏览器内跑唤醒词的 voice-satellite-card 是另一条待验证的路（见蓝图第 11 节），它同样以 HTTPS 为前提。
+
+### 已完成
+
+- **Nginx Proxy Manager 加载项 4.1.1（内含 NPM 2.16.0）装好并启动**。它属社区仓库 `hassio-addons`，走 ghcr.io，不受本机拉不到 Docker Hub 的影响——附录里那条限制只卡官方加载项。官方的 `core_nginx_proxy` / `core_duckdns` 在商店里看得见但装不了
+  - 镜像拉得极慢（约 70 分钟走完），进度经 Supervisor 的 `/jobs/info` 看，别当成卡死。期间再调一次 install 会返回空的 `unknown_error`，那只是撞上了正在跑的任务，不是失败
+- **端口：80 留给 HA，NPM 只收 443 和管理口 81**。HA 核心的 `server_port` 就是 80（`/core/info` 可查），NPM 默认要 80/443/81，直接启会端口冲突。做法是把 80 的主机映射置空（`network` 里给 `"80/tcp": null`，经 `supervisor_ws.py post /addons/<slug>/options` 写）
+- **这就决定了证书只能走 DNS-01**：HTTP-01 挑战要求 80 口能被 Let's Encrypt 访问到，而 80 是 HA 的。好在 DNS-01 本来就是更优解——内网服务根本不该把 80 暴露到公网
+- 验证：`:81` 返回 200（nginx）；`:443` 的 TLS 握手报 `TLSV1_UNRECOGNIZED_NAME`，这正是「在监听、但还没有 proxy host 匹配这个 SNI」的正常表现；HA 的 `:80` 不受影响
+
+### 证书路线：真域名 + DNS-01（已定）
+
+两条路取舍过：
+
+| | 真域名 + DNS-01 | 自签 + 平板装根证书 |
+|---|---|---|
+| 平板操作 | **零**，自动信任 | 人工导入根证书 |
+| 续期 | NPM 自动 | 到期手动重来 |
+| 前提 | 有域名 + DNS 服务商 API | 无 |
+| 风险 | 无 | **安卓 7+ 的 WebView 默认只信系统 CA**；用户装的 CA 未必被 Fully 的 WebView 采信，届时只能退而依赖 Fully 的 "Ignore SSL Errors"，而带证书错误的页面能否稳定拿到麦克风权限不确定 |
+
+选了前者。域名挂在阿里云 / DNSPod。
+
+### 剩下要人做的（凭据一律不经脚本、不入库）
+
+1. 浏览器开 `http://<HA 内网 IP>:81`。NPM 首次登录用它的出厂账号，**登录后会强制改邮箱和密码**——这一步必须人做
+2. DNS 侧加一条 A 记录，把准备好的子域（如 `ha.<你的域名>`）指向 **HA 的内网 IP**。公开 DNS 里挂私有 IP 是合法且常见的做法；DNS-01 验证不需要 Let's Encrypt 能从公网连到这台机器
+3. NPM → SSL Certificates → Add → Let's Encrypt：填域名，**打开 Use a DNS Challenge**，DNS Provider 选 DNSPod 或 Aliyun，凭据按它给的模板填。国内服务商记录生效快，`propagation_seconds` 给 60~120 足够
+4. NPM → Hosts → Proxy Hosts → Add：Domain 填同一子域，Scheme `http`，**Forward Hostname 填 `homeassistant`、Port 填 `80`**（加载项容器里这个名字解析到 HA 核心，不用写 IP）；**必须打开 Websockets Support**，不开就是「Unable to connect to Home Assistant」——页面能加载、WS 连不上；SSL 页选上一步的证书，建议开 Force SSL 和 HTTP/2
+5. 平板 Fully → Start URL 改成 `https://ha.<你的域名>/zhong-kong-ping/home`，**改完要在平板上重新登录一次 HA**：登录态按来源地址区分，IP 和域名是两个来源（第六节有同样的坑）
+6. 把 `scripts/create_kiosk_dashboard.py` 的 `ASSIST_START_LISTENING` 改成 `True` 并重跑，形象卡轻触即起麦
+
+### 建议顺带做的
+
+- `configuration.yaml` 加 `http: use_x_forwarded_for: true` + `trusted_proxies: [172.30.33.0/24]`（加载项网段），否则 HA 日志里所有客户端都成了代理的容器 IP，封禁与审计都失真
+- 本宅 **`core_ssh`（Terminal & SSH）加载项其实已装且在运行**，所以「没有文件访问」这个前提不成立了——上面这条、以及第九节第 5 项「card-mod 改 `extra_module_url`」都可以做了

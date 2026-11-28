@@ -7,7 +7,8 @@
 - **管家形象定为橘猫**，不是机器人——曼波音色本身是哈基米那只橘猫的梗，长成机器人会和声音对不上 → `docs/kiosk-tablet.md` 第十二节
 - **五态表情卡上屏**：待命眨眼 / 聆听竖耳推声波 / 思考歪头三点 / 说话张嘴 / 离线闭眼灰掉。做法是**整张脸画成 SVG 以 data URI 进 mushroom 的 `picture`**——`<img>` 里的 SVG 跑不了脚本但 **CSS 动画照跑**，既绕开「Markdown 卡剥 style/class」，也不用跟 mushroom 的 shadow DOM 结构较劲。`picture` 是圆形裁切，胡须和三个点都得画在底圆内
 - **新增「曼波状态」选择器**：既是没麦克风时在屏上验收各态长相的入口，也是打扰闸门将来的写入口（播报前置「说话」、播完回「自动」）；轻触形象卡开 Assist（`pipeline_id: preferred`，不写死管线 ID）
-- **HTTPS 前置闸门动工**：确认 Nginx Proxy Manager 属社区加载项（走 ghcr.io）可装、官方的 `core_nginx_proxy`/`core_duckdns` 仍装不了；HA 核心占着 80 口，故 NPM 只能收 443，**HTTP-01 挑战用不了，证书必须走 DNS-01**。证书路线选定「真域名 + DNS-01」，平板零操作自动信任
+- **HTTPS 前置闸门：NPM 装好并启动**。它属社区加载项（走 ghcr.io）所以能装，官方的 `core_nginx_proxy`/`core_duckdns` 仍装不了；HA 核心占着 80 口，故把 NPM 的 80 主机映射置空、只收 443 + 管理口 81——**这也就断了 HTTP-01 的路，证书必须走 DNS-01**（内网服务本就不该把 80 暴露到公网）。证书路线定为「真域名 + DNS-01」（阿里云/DNSPod），平板零操作自动信任；自签那条因「安卓 7+ WebView 默认只信系统 CA」风险太大被否 → `docs/kiosk-tablet.md` 第十三节
+- **一条需要耐心的观察**：NPM 镜像拉了约 70 分钟。期间重复调 install 会返回空的 `unknown_error`，那是撞上正在跑的任务而非失败；真实进度在 Supervisor 的 `/jobs/info` 里
 - **一条与本项目无关但值得记的排查**：算力机半夜全网中断，根因是 Intel AX211 Wi-Fi 驱动内部错误（系统日志 `Netwtw14` 5005/5002）掉线，Clash TUN 模式把它放大成全局断网（mihomo 探测不到出站物理接口，连直连规则和内网 HA 一起判死）。教训：TUN 要关就在 Clash 里关，在 Windows「网络连接」里禁用虚拟网卡会造成「路由指着 TUN、出口被关掉」的死锁
 
 ## 2026-11-28 · 中控屏接上 MQTT，人来自动切回仪表板
