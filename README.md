@@ -37,6 +37,7 @@
 | [`docs/kiosk-tablet.md`](docs/kiosk-tablet.md) | 客厅中控屏落地：仪表板脚本、WallPanel 相框、Fully 设置清单、三态联动 |
 | [`docs/exposure-policy.md`](docs/exposure-policy.md) | 实体暴露策略：判定规则、模型容量上限、否决过的替代方案 |
 | [`docs/model-tuning.md`](docs/model-tuning.md) | 调优决策：提示词 vs 微调 vs 评测集，什么时候动哪个杠杆 |
+| [`docs/tts-dubbing-api.md`](docs/tts-dubbing-api.md) | **曼波 TTS 配音接口**：给内网另一个服务调用的契约（参数、逐句约定、七个实测坑） |
 | [`prompts/`](prompts/) | 系统提示词各版本，用 `scripts/set_prompt.py` 写入 |
 | `scripts/run_eval.py` + `eval_cases.yaml` | 语音评测集：20 条断言走真实管线，改动前后各跑一次看回归 |
 | `scripts/eval_kws.py` | 唤醒词评测：168 正 / 616 对抗样本扫 threshold × score；`smoke_kws.py` 是不依赖麦克风的端到端冒烟 |
