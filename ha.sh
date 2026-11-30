@@ -9,6 +9,7 @@
 #   ./ha.sh get <api_path>             # 任意 GET, 如 ./ha.sh get /api/config
 
 set -e
+EMPTY_JSON='{}'
 cd "$(dirname "$0")"
 source .env
 
@@ -19,7 +20,7 @@ _post() { curl -s --noproxy '*' -X POST -H "Authorization: Bearer $HA_TOKEN" -H 
 case "$1" in
   states)   _get /api/states | jq -r '.[] | "\(.entity_id)\t\(.state)"' | sort ;;
   state)    _get "/api/states/$2" | jq . ;;
-  call)     _post "/api/services/$2/$3" "${4:-{}}" | jq . ;;
+  call)     _post "/api/services/$2/$3" "${4:-$EMPTY_JSON}" | jq . ;;
   services) _get /api/services | jq -r '.[] | .domain as $d | .services | keys[] | "\($d).\(.)"' | sort ;;
   get)      _get "$2" | jq . ;;
   *)        grep '^#' "$0" | sed 's/^# \{0,1\}//' ;;

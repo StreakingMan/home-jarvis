@@ -353,13 +353,15 @@ HA 原生 hold 得住「神经系统」（反射/对话/主动播报），hold �
 
 | 能力 | 安卓平板（Fully Kiosk） | iPad |
 |---|---|---|
-| 全屏锁定 | ✅ Fully Kiosk（$8 授权） | ✅ Kiosker Pro / 引导式访问 |
+| 全屏锁定 | ✅ Fully Kiosk（PLUS 授权 10.99 US$ / 8.90 € 起另加税，每台一次买断） | ✅ Kiosker Pro / 引导式访问 |
 | HA 弹窗/跳页/播声 | ✅ browser_mod | ✅ browser_mod（控制浏览器会话，跨平台） |
 | HA 远程开关屏幕 | ✅ Fully 官方集成（屏幕/亮度/电量/摄像头动作检测全成实体） | ❌ iOS 无此 API；只能常亮+黑屏保页凑合 |
 | 来人亮屏 | ✅ 人在传感器 Pro → 自动化 | ⚠️ 常亮低亮度+快捷指令桥接，链路脆 |
 | 语音卫星 | ⚠️ ViewAssist 类方案可合体 | ❌ 不可能 |
 
-**决策**：闲置 iPad 先上岗（Kiosker + browser_mod，七成体验零成本）验证需求；确认刚需后换百元级安卓平板上 Fully 全家桶。终局：**平板当脸和手，旁边立 Voice PE 当耳朵和嘴**，kiosk-mode（HACS）隐藏侧边栏。墙装供电配智能插座做「80% 断充 / 40% 补充」电池保护。
+**落地**：先上的是客厅 Redmi 平板 + Fully（跳过了 iPad 验证这一步），实录见 [`docs/kiosk-tablet.md`](kiosk-tablet.md)。
+
+**原决策**：闲置 iPad 先上岗（Kiosker + browser_mod，七成体验零成本）验证需求；确认刚需后换百元级安卓平板上 Fully 全家桶。注意 HA 官方 Fully 集成依赖 Remote Admin + REST API，二者都是 PLUS 功能——按本方案用基本等于必须买授权；未授权也能用，只是带水印，可先试后买。终局：**平板当脸和手，旁边立 Voice PE 当耳朵和嘴**，kiosk-mode（HACS）隐藏侧边栏。墙装供电配智能插座做「80% 断充 / 40% 补充」电池保护。
 
 ### 安卓终端的「屏+嘴+耳」三合一
 
@@ -369,9 +371,36 @@ Fully Kiosk 对手机与平板无差别适用（Android 5+），旧手机额外�
 - **嘴**：最扎实——Fully 的 HA 官方集成直接暴露 `media_player`（播 URL），打 `jarvis_out_url` 标签即进降级链，零开发
 - **耳**：两条路。HA Companion 2026.3 起有端上 microWakeWord，但唤醒词仅英文预置（用不了曼波）、实验性、与 Fully 抢麦克风，**不推荐**；推荐 [voice-satellite-card](https://github.com/jxlarrea/voice-satellite-card-integration)——唤醒词在浏览器内跑（JS，micro/openWakeWord 引擎，WebGPU 加速，命中才推流），注册为真 `assist_satellite` + `media_player`，**就跑在 Fully 的浏览器里**，单 App 三合一无麦克风争抢，且支持自定义唤醒词模型（自训「你好曼波」有机会复用，需验证格式）
 
-三个前提：**HTTPS 是硬闸门**（浏览器麦克风权限只给安全上下文，本宅 HA 走 http:80——需 Nginx Proxy Manager 加载项套 TLS，一次性基建，进待办；纯当屏+嘴不需要）；息屏即失聪（中控屏常亮天然规避）；手机单麦无 AEC，近场定位。
+三个前提：**HTTPS 是硬闸门**（浏览器麦克风权限只给安全上下文，本宅 HA 走 http:80——需 Nginx Proxy Manager 加载项套 TLS；纯当屏+嘴不需要）；息屏即失聪（中控屏常亮天然规避）；手机单麦无 AEC，近场定位。
+
+**本宅选择：客厅不走这条路，上 Voice PE。** HTTPS 这道闸门只拦「浏览器当麦克风」，专用卫星（ESPHome 原生 API / Wyoming）根本不经浏览器，前提自然消失。决定性的一条是上面第三个前提——单麦无 AEC，而中控屏既要播曼波的声音又要同时听人说话。NPM 加载项已装好停着留作退路，推导与待查项见 [`docs/kiosk-tablet.md`](kiosk-tablet.md) 第十三节。
 
 硬件矩阵由此成形：**专用卫星（ESP32/Voice PE）管开放空间远场，旧手机管「有屏的点位」**。这也提前验证了本节「确认刚需后换安卓」的终局形态，不必等买平板。
+
+### 闲置时当电子相框
+
+中控屏大部分时间没人碰，空着就是浪费。不加硬件，两条路：
+
+- **Fully 自带屏保**（PLUS 功能）：无操作超时后进屏保，内容可以是单个图片 URL，或者播放列表（平板本地文件夹 / 一组图片视频 URL），屏保亮度单独设。胜在零配置；缺点是换图改样式都得到平板上操作
+- **HA 侧做屏保（推荐）**：HACS 装 WallPanel，仪表板闲置时轮播照片（交叉淡入，可叠时钟/天气），图源接 HA 媒体库、Immich 或 NAS。换图改样式都在 HA 里，多块屏统一生效；手机拍的猫片进相册即上墙
+
+跟人在传感器联动，屏幕分三态：
+
+| 状态 | 屏幕 |
+|---|---|
+| 有人在跟前操作 | 中控仪表板 |
+| 房间有人、没人碰平板 | 照片轮播 |
+| 房间没人 / 深夜 | 关屏（省电、少老化） |
+
+切换靠自动化调 Fully 集成的屏幕/亮度/屏保实体；贾维斯要播报时用 browser_mod 弹回仪表板或弹窗。
+
+注意：
+
+- **常亮的代价**：百元安卓平板多为 LCD，不怕烧屏；OLED 要靠「没人就关屏」规避。常亮也意味着长期插电，上文的「80% 断充 / 40% 补充」智能插座更有必要
+- **照片留内网**：图源放 HA/NAS，不用公网图床链接
+- **不影响语音卫星**：屏保期间屏幕是亮的，voice-satellite-card 照样能听唤醒词；只有息屏才失聪
+
+以上为方案层结论。本宅落地版（客厅 Redmi 平板、WallPanel 相框、Fully 设置清单、三态联动）见 [`docs/kiosk-tablet.md`](kiosk-tablet.md)。
 
 ### 闲置触屏小爱的刷机复活线
 

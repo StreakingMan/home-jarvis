@@ -2,6 +2,40 @@
 
 **约定**：日期只出现在这个文件里。知识与结论按模块沉淀到各文档（见根 README 的文档地图），那边不用日期组织内容；本文件倒序记里程碑，供回溯「什么时候做到了哪一步」。
 
+## 2026-11-29 · 中控屏有脸了：曼波橘猫形象卡
+
+- **管家形象定为橘猫**，不是机器人——曼波音色本身是哈基米那只橘猫的梗，长成机器人会和声音对不上 → `docs/kiosk-tablet.md` 第十二节
+- **五态表情卡上屏**：待命眨眼 / 聆听竖耳推声波 / 思考歪头三点 / 说话张嘴 / 离线闭眼灰掉。做法是**整张脸画成 SVG 以 data URI 进 mushroom 的 `picture`**——`<img>` 里的 SVG 跑不了脚本但 **CSS 动画照跑**，既绕开「Markdown 卡剥 style/class」，也不用跟 mushroom 的 shadow DOM 结构较劲。`picture` 是圆形裁切，胡须和三个点都得画在底圆内
+- **新增「曼波状态」选择器**：既是没麦克风时在屏上验收各态长相的入口，也是打扰闸门将来的写入口（播报前置「说话」、播完回「自动」）；轻触形象卡开 Assist（`pipeline_id: preferred`，不写死管线 ID）
+- **HTTPS 前置闸门：NPM 装好并启动**。它属社区加载项（走 ghcr.io）所以能装，官方的 `core_nginx_proxy`/`core_duckdns` 仍装不了；HA 核心占着 80 口，故把 NPM 的 80 主机映射置空、只收 443 + 管理口 81——**这也就断了 HTTP-01 的路，证书必须走 DNS-01**（内网服务本就不该把 80 暴露到公网）。证书路线定为「真域名 + DNS-01」（阿里云/DNSPod），平板零操作自动信任；自签那条因「安卓 7+ WebView 默认只信系统 CA」风险太大被否 → `docs/kiosk-tablet.md` 第十三节
+- **一条需要耐心的观察**：NPM 镜像拉了约 70 分钟。期间重复调 install 会返回空的 `unknown_error`，那是撞上正在跑的任务而非失败；真实进度在 Supervisor 的 `/jobs/info` 里
+- **随即把 HTTPS 这摊搁置了**：签证书前问了一句「改用专用语音卫星还要不要这证书」，答案是不要——证书只为「浏览器当麦克风」服务，而 Voice PE 走 ESPHome 原生 API、wyoming-satellite 走 Wyoming 协议，都不经浏览器。客厅的耳朵定为 **Voice PE**，决定性理由是中控屏单麦无 AEC（既要播曼波又要同时听人说话）。NPM 已 `stop` + `boot: manual` 保留作退路（重装要再拉 70 分钟），**新待办是「查实 Voice PE 能否用中文唤醒词」**：端上 microWakeWord 只有英文预置词，需确认能否改成把音频流给 HA、由已有的 sherpa-onnx 唤醒词服务判，买之前查 → `docs/kiosk-tablet.md` 第十三节、蓝图第 11 节
+- **一条与本项目无关但值得记的排查**：算力机半夜全网中断，根因是 Intel AX211 Wi-Fi 驱动内部错误（系统日志 `Netwtw14` 5005/5002）掉线，Clash TUN 模式把它放大成全局断网（mihomo 探测不到出站物理接口，连直连规则和内网 HA 一起判死）。教训：TUN 要关就在 Clash 里关，在 Windows「网络连接」里禁用虚拟网卡会造成「路由指着 TUN、出口被关掉」的死锁
+
+## 2026-11-28 · 中控屏接上 MQTT，人来自动切回仪表板
+
+- **Fully 接 MQTT 打通**：算力机 Mosquitto 建 `fully` 账号，`systemctl --user reload` 发 SIGHUP 重读密码文件（不断现有连接）。关键坑是「重启浏览器」重启不了 MQTT 客户端，得经 `fully_kiosk.set_config` 把 `mqttEnabled` 写 false 再写 true → `docs/kiosk-tablet.md` 第十节
+- **人来切回仪表板**：一条 `mode: restart` 的自动化同时做防抖（一次走动连发 3 条 onMotion）和「最后一次移动起算 2 分钟」的倒计时，比拆成两条干净；夜间靠已有的熄屏自动化断掉事件源，不用额外加条件 → `docs/kiosk-tablet.md` 第十一节
+- 验证不用真人走动：经 HA 的 `mqtt.publish` 往同一主题发假事件即可；订阅验证走 HA WebSocket 的 `mqtt/subscribe`，只用 `HA_TOKEN`，不碰 `fully` 账号密码
+
+## 2026-11-27 · 客厅中控屏上岗
+
+- **客厅 Redmi 平板做中控屏**：新仪表板 `/zhong-kong-ping`（三列横屏：时钟天气环境 / 三猫+耗材+喂食 / 双猫厕所+摄像头），灯光空调故意不上屏；建仪表板脚本改为**按友好名称运行时解析实体 ID**，脚本可直接入公开仓库，也不怕集成升降级换 ID → `docs/kiosk-tablet.md`
+- **WallPanel 相框落地**：HACS 装 4.68.1，配置挂在仪表板顶层只作用于中控屏；图源 HA 媒体库 `wallpanel` 文件夹（上传接口会自动建目录，免 SSH）；屏保状态同步到辅助开关「中控屏屏保」供自动化读写 → `docs/kiosk-tablet.md`
+- **相框内容**：12 幅公有领域名画（Wikimedia Commons），完整显示 + 模糊背景，文件名当画签 → `docs/kiosk-tablet.md`
+- **Fully 接入 HA + 亮灭屏**：亮屏改用平板前置摄像头移动侦测（不用外部人在传感器）；10 分钟无动静 Fully 自己熄屏；23:30–07:00 由两条自动化关掉移动侦测并熄屏。顺手修了 `ha.sh call` 在 zsh 下的 JSON 拼接 bug（`${4:-{}}` 会多出一个 `}`，此前所有 call 都静默失败）→ `docs/kiosk-tablet.md`
+- **防退出与隐藏侧边栏**：Fully Kiosk 模式（PIN + 设为默认桌面）堵住回桌面；WallPanel 隐藏侧边栏只生效一次，熄屏唤醒后复现，改装 kiosk-mode 持续隐藏 → `docs/kiosk-tablet.md`
+- **相框画作介绍卡片**：介绍以 HTML 写进图片 EXIF，中文转 HTML 实体绕开 exif-js 的 ASCII 解码；时钟改为固定角落 → `docs/kiosk-tablet.md`
+- **相框扩到 99 幅 + 液态玻璃**：芝加哥/克利夫兰两家博物馆的 CC0 开放 API 补齐画作；时钟与介绍合成一张卡、每幅画开头 10 秒弹入弹出；横竖都 cover 铺满、每幅 60 秒；仪表板与屏保改 iOS 液态玻璃风格，card-mod 因 HACS 连不上 GitHub 改走 jsDelivr 国内可达镜像 → `docs/kiosk-tablet.md`
+- **中控屏重新规划**：定位为「信息展示 + 提醒」，去掉猫厕所控制与摄像头；按此刻 / 宠物 / 喂食与如厕 / 耗材组织，Petkit 头像、图标颜色、饼图余量代替文字；如厕频率改由猫厕所「使用次数 + 上次使用于」推算（Petkit 单猫日期不可靠）；新增本地待办「留言板」 → `docs/kiosk-tablet.md`
+- **集便仓三天未清理提醒**：每天 9 点检查，满 3 天往留言板加待办（去重），清理后自动勾掉 → `docs/kiosk-tablet.md`
+- **拓竹 P1S 打印完成关灯**：打印状态从 running/pause 变为 finish 时关闭打印仓 LED（限定来源状态，避免断线重连时误关；灯本来就关着则不动作）。自动化在 HA 里直接建，未入库
+- **Fully Kiosk 设置清单**：起始页用固定 IP 不用 `.local`、屏保/熄屏都关掉交给 WallPanel 和 HA、HyperOS 保活三件套 → `docs/kiosk-tablet.md`
+
+## 2026-11-23 · 中控屏闲置相框
+
+- **中控屏闲置当电子相框**：Fully 屏保 vs HA 侧 WallPanel 两条路（推荐后者）；人在传感器联动「仪表板 / 相框 / 关屏」三态；屏保不息屏故不影响语音卫星 → 蓝图第 11 节
+
 ## 2026-08-19 · 曼波 TTS 对外开出配音接口
 
 - **写定配音接口契约** → `docs/tts-dubbing-api.md`。调用方是本机 Windows 侧的服务，mirrored 网络下直连 `127.0.0.1:9881` 即可，**没动任何服务配置**（两个端口仍只绑回环）
